@@ -1,12 +1,20 @@
 import {
+  adminProductSchema,
   apiErrorSchema,
   meSchema,
   placeSchema,
+  productSchema,
   signInResultSchema,
+  suggestionSchema,
+  type AddUnit,
+  type AddVariety,
+  type Decision,
+  type EditProduct,
   type ErrorCode,
   type Language,
   type Me,
   type RegisterInput,
+  type SuggestInput,
 } from '@mavuno/shared';
 import { queryOptions } from '@tanstack/react-query';
 import { z } from 'zod';
@@ -43,6 +51,13 @@ export const api = {
   signIn: (phone: string, code: string) => call(signInResultSchema, 'POST', '/auth/sign-in', { phone, code }),
   authenticator: (code: string) => call(meSchema, 'POST', '/auth/authenticator', { code }),
   register: (input: RegisterInput) => call(meSchema, 'POST', '/auth/register', input),
+  wantProduct: (id: number) => call(z.null(), 'PUT', `/products/${id}/interest`),
+  unwantProduct: (id: number) => call(z.null(), 'DELETE', `/products/${id}/interest`),
+  suggest: (input: SuggestInput) => call(z.null(), 'POST', '/suggestions', input),
+  decide: (id: string, input: Decision) => call(z.null(), 'POST', `/admin/suggestions/${id}/decision`, input),
+  editProduct: (id: number, input: EditProduct) => call(z.null(), 'PUT', `/admin/products/${id}`, input),
+  addVariety: (id: number, input: AddVariety) => call(z.null(), 'POST', `/admin/products/${id}/varieties`, input),
+  addUnit: (id: number, input: AddUnit) => call(z.null(), 'POST', `/admin/products/${id}/units`, input),
   signOut: () => call(z.null(), 'POST', '/auth/sign-out'),
   saveLanguage: (language: Language) => call(z.null(), 'PUT', '/me/language', { language }),
 };
@@ -58,6 +73,27 @@ export const meQuery = queryOptions({
       throw error;
     }
   },
+});
+
+export const productsQuery = queryOptions({
+  queryKey: ['products'],
+  queryFn: () => call(z.array(productSchema), 'GET', '/products'),
+});
+export const interestsQuery = queryOptions({
+  queryKey: ['interests'],
+  queryFn: () => call(z.array(z.number()), 'GET', '/me/interests'),
+});
+export const mySuggestionsQuery = queryOptions({
+  queryKey: ['my-suggestions'],
+  queryFn: () => call(z.array(suggestionSchema), 'GET', '/me/suggestions'),
+});
+export const adminProductsQuery = queryOptions({
+  queryKey: ['admin', 'products'],
+  queryFn: () => call(z.array(adminProductSchema), 'GET', '/admin/products'),
+});
+export const pendingSuggestionsQuery = queryOptions({
+  queryKey: ['admin', 'suggestions'],
+  queryFn: () => call(z.array(suggestionSchema), 'GET', '/admin/suggestions'),
 });
 
 export const placesQuery = (url: string) =>
