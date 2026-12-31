@@ -1,14 +1,15 @@
-import { formatCents, PICKUP_HOURS, placeOrderSchema, todayInKenya, valueOf, withCharges, type ListingPage, type PlaceOrder } from '@mavuno/shared';
+import { formatCents, placeOrderSchema, todayInKenya, valueOf, withCharges, type ListingPage, type PlaceOrder } from '@mavuno/shared';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode, type SubmitEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { api, listingQuery, meQuery, ordersQuery, orderTermsQuery } from '../../api.ts';
-import { Failure, Field, focusFirstError, inputStyle, Submit, typedIn } from '../../parts/form.tsx';
-import { useDay, useName } from '../../parts/names.ts';
+import { Failure, focusFirstError, Submit, typedIn } from '../../parts/form.tsx';
+import { useName } from '../../parts/names.ts';
 import { signInFrom } from '../../parts/next-page.ts';
 import { lotsIn } from '../../parts/order-link.ts';
 import { Page } from '../../parts/page.tsx';
+import { PickupFields, sharedDays } from '../../parts/pickup-fields.tsx';
 import { Sums } from './sums.tsx';
 
 interface Line extends ListingPage {
@@ -39,13 +40,9 @@ export function OrderForm() {
   return simple(<Form lines={lines} wardId={wardId} />);
 }
 
-const latest = (days: string[]) => days.reduce((a, b) => (a > b ? a : b));
-const earliest = (days: string[]) => days.reduce((a, b) => (a < b ? a : b));
-
 function Form({ lines, wardId }: { lines: Line[]; wardId: number }) {
   const { t } = useTranslation();
   const name = useName();
-  const day = useDay();
   const navigate = useNavigate();
   const queries = useQueryClient();
   const { data: terms, error } = useQuery(orderTermsQuery);
@@ -59,10 +56,8 @@ function Form({ lines, wardId }: { lines: Line[]; wardId: number }) {
     // The price or the quantity may have changed: show it as it is now.
     onError: () => queries.invalidateQueries({ queryKey: ['listing'] }),
   });
-  const from = latest([todayInKenya(), ...lines.map((line) => line.harvestFrom)]);
-  const to = earliest(lines.map((line) => line.lastPickupDate));
+  const { from, to } = sharedDays(todayInKenya(), lines);
   if (from > to) return <p>{t('order.noDay')}</p>;
-  const limits = { from: day(from), to: day(to) };
 
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -96,18 +91,7 @@ function Form({ lines, wardId }: { lines: Line[]; wardId: number }) {
           </li>
         ))}
       </ul>
-      <Field label={t('order.day')} hint={t('order.dayHint', limits)} error={wrong ? t('order.dayWrong', limits) : undefined}>
-        {(props) => <input {...props} type="date" name="day" min={from} max={to} className={inputStyle} />}
-      </Field>
-      <Field label={t('order.hour')}>
-        {(props) => (
-          <select {...props} name="hour" defaultValue={9} className={inputStyle}>
-            {PICKUP_HOURS.map((hour) => (
-              <option key={hour} value={hour}>{`${String(hour).padStart(2, '0')}:00`}</option>
-            ))}
-          </select>
-        )}
-      </Field>
+      <PickupFields from={from} to={to} wrong={wrong} />
       {terms && (
         <>
           <Sums valueCents={add(lines.map(valueOf))} depositCents={deposit} feeCents={add(charged.map((line) => line.feeCents))} />

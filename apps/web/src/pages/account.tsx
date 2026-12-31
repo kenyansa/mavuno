@@ -36,11 +36,12 @@ export function Account() {
       : [
           ...(me.roles.includes('farmer') ? [
                 { to: '/bookings', text: t('booking.list') },
+                { to: '/nearby', text: t('nearby.list') },
                 { to: '/earnings', text: t('earning.list') },
                 { to: '/harvests', text: t('harvest.list') },
                 { to: '/farms', text: t('farm.list') },
               ] : []),
-          ...(me.roles.includes('buyer') ? [{ to: '/orders', text: t('order.list') }] : []),
+          ...(me.roles.includes('buyer') ? [{ to: '/orders', text: t('order.list') }, { to: '/requests', text: t('request.list') }] : []),
           { to: '/search', text: t('search.title') },
           { to: '/products', text: t('nav.products') },
         ];

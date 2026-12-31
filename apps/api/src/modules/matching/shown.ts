@@ -2,7 +2,7 @@ import type { ListingPage, Point, PublicListing } from '@mavuno/shared';
 import { eq, inArray, sql, type SQL } from 'drizzle-orm';
 import type { Db } from '../../lib/db.ts';
 import { Refusal } from '../../lib/errors.ts';
-import { allProducts, findProduct } from '../catalogue/index.ts';
+import { allProducts } from '../catalogue/index.ts';
 import { photosOf, readPhoto, type PhotoStore } from '../listings/index.ts';
 import { describeWards, wardCentre, wardCentres } from '../places/index.ts';
 import { searchable } from './view.ts';
@@ -37,20 +37,31 @@ export async function centreOf(db: Db, wardId: number): Promise<Point> {
   return centre;
 }
 
+type ListingFrom = PublicListing & { distanceKm: number; tooFar: boolean };
+/** Listings as someone sees them who wants the produce in this ward. */
+export async function listingsFor(db: Db, ids: string[], wardId: number): Promise<Map<string, ListingFrom>> {
+  const here = pointOf(await centreOf(db, wardId));
+  const shown = await readShown(db, ids);
+  const limits = new Map((await allProducts(db)).map((product) => [product.id, product.maxDistanceKm]));
+  const rows = await db
+    .select({ id: searchable.id, metres: sql<number>`ST_Distance(ward_centre, ${here})` })
+    .from(searchable)
+    .where(inArray(searchable.id, ids));
+  return new Map(
+    rows.flatMap(({ id, metres }) => {
+      const listing = shown.get(id);
+      if (!listing) return [];
+      const limit = limits.get(listing.productId) ?? null;
+      return [[id, { ...listing, distanceKm: Math.round(metres / 1000), tooFar: limit !== null && metres > limit * 1000 }]];
+    }),
+  );
+}
+
 /** One listing, for someone who may have said where the produce should go. */
 export async function listingPage(db: Db, id: string, wardId: number | undefined): Promise<ListingPage> {
-  const listing = (await readShown(db, [id])).get(id);
+  const listing = (wardId === undefined ? await readShown(db, [id]) : await listingsFor(db, [id], wardId)).get(id);
   if (!listing) throw new Refusal(404, 'not_found');
-  if (wardId === undefined) return { ...listing, distanceKm: null, tooFar: false };
-
-  const here = pointOf(await centreOf(db, wardId));
-  const { rows } = await db.execute<{ metres: number }>(
-    sql`SELECT ST_Distance(ward_centre, ${here}) AS metres FROM searchable_listings WHERE id = ${id}`,
-  );
-  const metres = rows[0]?.metres;
-  if (metres === undefined) throw new Refusal(404, 'not_found');
-  const limit = (await findProduct(db, listing.productId))?.maxDistanceKm ?? null;
-  return { ...listing, distanceKm: Math.round(metres / 1000), tooFar: limit !== null && metres > limit * 1000 };
+  return { distanceKm: null, tooFar: false, ...listing };
 }
 
 export async function shownPhoto(db: Db, store: PhotoStore, listingId: string, id: string): Promise<Buffer> {

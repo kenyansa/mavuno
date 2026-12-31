@@ -3,12 +3,13 @@ import { and, eq, isNotNull, lte, sql } from 'drizzle-orm';
 import type { Keys } from '../../lib/crypto.ts';
 import type { Db } from '../../lib/db.ts';
 import { Refusal } from '../../lib/errors.ts';
+import { tell } from '../accounts/index.ts';
 import { readSettings } from '../admin/index.ts';
 import { holdStock, releaseHeld } from '../listings/index.ts';
 import { hasOpenPayment } from '../payments/index.ts';
 import { lockOrder, moveLot, ownLot, ownOrder } from './lots.ts';
 import { lots, orders, type LotRow, type OrderRow } from './tables.ts';
-import { soldIn, tell } from './tell.ts';
+import { soldIn } from './tell.ts';
 
 /** The farmer says yes or no. A yes holds the quantity, so it can no longer be sold to anyone else. */
 export async function answerLot(db: Db, keys: Keys, farmerId: string, id: string, accept: boolean): Promise<void> {
@@ -17,8 +18,7 @@ export async function answerLot(db: Db, keys: Keys, farmerId: string, id: string
     // The timer runs once a minute. An answer in between is late too.
     if (lot.status !== 'offered' || lot.respondBy <= new Date()) throw new Refusal(409, 'lot_changed');
     if (accept) {
-      await holdStock(tx, lot.listingId, lot.quantity);
-      await moveLot(tx, lot, { actorId: farmerId, to: 'accepted', change: { acceptedAt: sql`now()` } });
+      await acceptLot(tx, lot);
     } else {
       await moveLot(tx, lot, { actorId: farmerId, to: 'declined' });
     }
@@ -26,8 +26,14 @@ export async function answerLot(db: Db, keys: Keys, farmerId: string, id: string
   });
 }
 
+/** Keeps the produce for this buyer. */
+export async function acceptLot(tx: Db, lot: LotRow): Promise<void> {
+  await holdStock(tx, lot.listingId, lot.quantity);
+  await moveLot(tx, lot, { actorId: lot.farmerId, to: 'accepted', change: { acceptedAt: sql`now()` } });
+}
+
 /** Once the last farmer has answered: the buyer's time to pay begins, or the order is over. */
-async function afterAnswers(tx: Db, keys: Keys, order: OrderRow): Promise<void> {
+export async function afterAnswers(tx: Db, keys: Keys, order: OrderRow): Promise<void> {
   const all = await tx.select().from(lots).where(eq(lots.orderId, order.id));
   if (all.some((lot) => lot.status === 'offered')) return;
   const accepted = all.filter((lot) => lot.status === 'accepted');

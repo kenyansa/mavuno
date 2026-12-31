@@ -10,6 +10,7 @@ import { cleanUpSignIn } from './modules/accounts/index.ts';
 import { expireListings } from './modules/listings/index.ts';
 import { expireHolds, expireOffers, moneyEvents } from './modules/orders/index.ts';
 import { choosePaymentProvider, compareWithMpesa, moveMoney } from './modules/payments/index.ts';
+import { expireRequests } from './modules/requests/index.ts';
 import { cleanUpMessages, deliverMessages, fakeMessageProvider } from './modules/notifications/index.ts';
 
 const logger = pino({ name: 'worker' });
@@ -37,7 +38,8 @@ await boss.createQueue('expire-listings');
 await boss.schedule('expire-listings', '5 * * * *', null, { tz: 'Africa/Nairobi' });
 await boss.work('expire-listings', async () => {
   const expired = await expireListings(db);
-  if (expired) logger.info({ expired }, 'Listings expired');
+  const requests = await expireRequests(db, keys);
+  if (expired || requests) logger.info({ expired, requests }, 'Listings and requests expired');
 });
 
 await boss.createQueue('expire-orders');

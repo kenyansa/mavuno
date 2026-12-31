@@ -3,14 +3,14 @@ import { and, eq } from 'drizzle-orm';
 import type { Keys } from '../../lib/crypto.ts';
 import type { Db } from '../../lib/db.ts';
 import { Refusal } from '../../lib/errors.ts';
-import { receiverOf } from '../accounts/index.ts';
+import { receiverOf, tell } from '../accounts/index.ts';
 import { readSettings } from '../admin/index.ts';
 import { audit } from '../audit/index.ts';
 import { closeIfSoldOut, lockForOrder, lowerBooked, pickupDays, releaseBooked } from '../listings/index.ts';
 import { payBack, payFarmer } from '../payments/index.ts';
 import { moveLot, ownLot, ownOrder, promisedPickups } from './lots.ts';
 import { lots, type LotRow } from './tables.ts';
-import { soldIn, tell } from './tell.ts';
+import { soldIn } from './tell.ts';
 
 const HOUR = 3_600_000;
 /** Until when a booking can be changed without anyone losing the deposit (rule B2). */

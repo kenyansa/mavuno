@@ -1,4 +1,4 @@
-import { clockInKenya, formatCents, type Language } from '@mavuno/shared';
+import { clockInKenya, dayInKenya, formatCents, type Language } from '@mavuno/shared';
 
 interface ProductNames {
   nameEn: string;
@@ -32,7 +32,14 @@ export interface Messages {
   farmer_cancelled: { params: Sold & { cents: number }; secret: null };
   lot_reduced: { params: Sold & { before: number; cents: number }; secret: null };
   pickup_changed: { params: Sold & { pickupAt: string }; secret: null };
+  /** To a farmer whose harvest would suit. The name of the county says how far it is, and not who asks. */
+  request_posted: { params: Asked; secret: null };
+  offer_made: { params: ProductNames & { quantity: number; pricePerUnitCents: number }; secret: null };
+  offer_accepted: { params: Sold & { pickupAt: string }; secret: null };
+  offer_refused: { params: Asked; secret: null };
 }
+/** What a buyer asked for. */
+type Asked = ProductNames & { quantity: number; county: string; neededBy: string };
 /** What a farmer sold, and in which order. */
 type Sold = ProductNames & { reference: string; quantity: number };
 export type Template = keyof Messages;
@@ -138,5 +145,21 @@ export const templates: { [Name in Template]: Record<Language, Writer<Name>> } =
   pickup_changed: {
     en: ({ reference, quantity, nameEn, pickupAt }) => `Mavuno ${reference}: the buyer will now collect ${quantity} x ${nameEn} on ${clockInKenya(pickupAt, 'en')}. Call them if that does not suit you.`,
     sw: ({ reference, quantity, nameSw, pickupAt }) => `Mavuno ${reference}: mnunuzi sasa atachukua ${quantity} x ${nameSw} tarehe ${clockInKenya(pickupAt, 'sw')}. Mpigie kama haikufai.`,
+  },
+  request_posted: {
+    en: ({ quantity, nameEn, county, neededBy }) => `Mavuno: a buyer in ${county} needs ${quantity} x ${nameEn} by ${dayInKenya(neededBy, 'en')}. To offer yours, open "Requests near me" on Mavuno.`,
+    sw: ({ quantity, nameSw, county, neededBy }) => `Mavuno: mnunuzi wa ${county} anahitaji ${quantity} x ${nameSw} kufikia ${dayInKenya(neededBy, 'sw')}. Kutoa yako, fungua "Maombi karibu nami".`,
+  },
+  offer_made: {
+    en: ({ quantity, nameEn, pricePerUnitCents }) => `Mavuno: a farmer offers you ${quantity} x ${nameEn} at ${formatCents(pricePerUnitCents)} each. See "My requests" on Mavuno.`,
+    sw: ({ quantity, nameSw, pricePerUnitCents }) => `Mavuno: mkulima anakupa ${quantity} x ${nameSw} kwa ${formatCents(pricePerUnitCents)} kila moja. Ona "Maombi yangu" kwenye Mavuno.`,
+  },
+  offer_accepted: {
+    en: ({ reference, quantity, nameEn, pickupAt }) => `Mavuno ${reference}: the buyer takes your ${quantity} x ${nameEn}, pickup ${clockInKenya(pickupAt, 'en')}. Keep it: we will tell you when the deposit is paid.`,
+    sw: ({ reference, quantity, nameSw, pickupAt }) => `Mavuno ${reference}: mnunuzi amekubali ${quantity} x ${nameSw} zako, kuchukua ${clockInKenya(pickupAt, 'sw')}. Ziweke: tutakujulisha amana ikilipwa.`,
+  },
+  offer_refused: {
+    en: ({ quantity, nameEn, county }) => `Mavuno: the request for ${quantity} x ${nameEn} in ${county} has ended, and your offer was not taken. You can sell yours to others.`,
+    sw: ({ quantity, nameSw, county }) => `Mavuno: ombi la ${quantity} x ${nameSw}, ${county}, limeisha na toleo lako halikuchukuliwa. Unaweza kuwauzia wengine.`,
   },
 };

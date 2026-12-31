@@ -1,9 +1,10 @@
 import { eq } from 'drizzle-orm';
 import type { Keys } from '../../lib/crypto.ts';
+import { tell } from '../accounts/index.ts';
 import type { MoneyEvents } from '../payments/index.ts';
 import { orderPaid } from './pay.ts';
 import { lots, orders } from './tables.ts';
-import { soldIn, tell } from './tell.ts';
+import { soldIn } from './tell.ts';
 
 /** What orders do when money has moved. The payments module knows nothing about orders, so the worker passes this in. */
 export const moneyEvents = (keys: Keys): MoneyEvents => ({

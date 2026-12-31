@@ -9,8 +9,8 @@ import { listings } from './tables.ts';
  * Keeps the farmers from changing these listings until this transaction ends, and gives who they are.
  * Always in the same order, so that two orders cannot wait for each other.
  */
-export async function lockForOrder(tx: Db, ids: string[]): Promise<Map<string, string>> {
-  const rows = await tx.select({ id: listings.id, farmerId: listings.farmerId }).from(listings).where(inArray(listings.id, ids)).orderBy(asc(listings.id)).for('share');
+export async function lockForOrder(tx: Db, ids: string[], /** "update" when stock will change too. */ strength: 'share' | 'update' = 'share'): Promise<Map<string, string>> {
+  const rows = await tx.select({ id: listings.id, farmerId: listings.farmerId }).from(listings).where(inArray(listings.id, ids)).orderBy(asc(listings.id)).for(strength);
   return new Map(rows.map((row) => [row.id, row.farmerId]));
 }
 

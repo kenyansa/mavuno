@@ -586,14 +586,15 @@ What a buyer needs.
 | `quantity` | integer | More than 0 |
 | `ward_id` | smallint | **FK** → `wards`: the delivery place |
 | `needed_from`, `needed_by` | date | |
-| `max_price_per_unit_cents` | bigint? | |
+| `max_price_per_unit_cents` | bigint? | For one of `unit_id`. An offer in another unit is compared by weight |
 | `notes` | text? | |
 | `status` | text | `open`, `fulfilled`, `expired`, `withdrawn` |
 
+- **Unique:** (`id`, `buyer_id`), so that an order can prove that it answers its own buyer's request.
 - **Indexes:** (`product_id`, `needed_by`) for `open` rows, for matching and expiry; (`buyer_id`, `status`) for "my requests" and the limit of 5.
 
 ### `offers`
-A farmer's answer to a request. Each offer comes from a listing. If the farmer has none, making the offer creates one, so that `listings` is the only place that counts stock.
+A farmer's answer to a request. Each offer comes from a listing, so that `listings` is the only place that counts stock. A farmer without one lists the harvest first. An offer holds nothing: several buyers may be offered the same sacks, and the first to accept gets them.
 
 | Column | Type | Notes |
 |---|---|---|
@@ -605,8 +606,11 @@ A farmer's answer to a request. Each offer comes from a listing. If the farmer h
 | `price_per_unit_cents` | bigint | |
 | `status` | text | `pending`, `accepted`, `declined`, `withdrawn`, `expired` |
 
-- **Unique:** (`request_id`, `listing_id`) for `pending` rows: one live offer at a time.
+- **Unique:** (`request_id`, `listing_id`) for `pending` rows: one live offer at a time. Also (`id`, `listing_id`), so that a lot can prove which harvest was offered.
 - **Indexes:** `request_id`, to show a request's offers; `farmer_id`; `listing_id`.
+
+### `requests_near_farmers` *(added)*
+A **view** with one row for each farmer and open request that go together: the farmer has a farm near enough for that product, and is not the buyer. `metres` is measured between the centres of the two wards, from the nearest farm if there are several.
 
 ### `orders`
 One purchase by one buyer.
@@ -616,7 +620,7 @@ One purchase by one buyer.
 | `id` | uuid | **PK** |
 | `reference` | text | **UK**, short enough to read on a phone, such as `MV-7K3Q9` |
 | `buyer_id` | uuid | **FK** → `users` |
-| `request_id` | uuid? | **FK** → `requests`, if it began as one |
+| `request_id` | uuid? | **FK** (`request_id`, `buyer_id`) → `requests`, if it began as one |
 | `fee_rate_bps`, `deposit_rate_bps` | integer | Rates on that day: 300 = 3%. Later changes do not touch old orders |
 | `fee_minimum_cents` | bigint | The smallest fee, for the whole order. Kept for the same reason |
 | `payment_due_at` | timestamptz? | 2 hours after the last farmer has answered |
@@ -634,7 +638,7 @@ One farmer's part of an order. It has its own price, state, handover and money.
 | `order_id` | uuid | **FK** (`order_id`, `buyer_id`) → `orders` |
 | `listing_id` | uuid | **FK** (`listing_id`, `farmer_id`) → `listings` |
 | `buyer_id`, `farmer_id` | uuid | **FK** → `users`, through the two keys above |
-| `offer_id` | uuid? | **FK** → `offers`, **UK**: an offer becomes one lot at most |
+| `offer_id` | uuid? | **FK** (`offer_id`, `listing_id`) → `offers`, **UK**: an offer becomes one lot at most |
 | `quantity` | integer | |
 | `unit_grams` | integer | Copied; gives the weight for transport later |
 | `price_per_unit_cents` | bigint | Copied: fixed at booking (rule F4) |
@@ -1178,7 +1182,7 @@ WHERE orders.reference = 'MV-7K3Q9';
 
 ## 11. Which phase creates what
 
-Built so far: everything in phases 0 to 3.
+Built so far: everything in phases 0 to 3, and requests and offers from phase 4.
 
 | Phase | Tables |
 |---|---|
@@ -1673,6 +1677,50 @@ WHERE lots.status = 'completed' AND payouts.id IS NULL;
 
 `LEFT JOIN` keeps every lot, and fills in `NULL` where there is no payout. `WHERE ... IS NULL` then keeps only those.
 
+### Requests: optional relations, and pairs that go together
+
+**37. A join table with a life of its own.** One request gets offers from many harvests, and one harvest can be offered to many requests. That is many-to-many, and `offers` is the join table between them. Unlike `user_roles`, its rows carry facts (a quantity, a price) and change over time (`status`), so it has an `id` of its own that other tables can point at.
+
+Post a request and make two offers for it, and then:
+
+```sql
+SELECT requests.quantity AS asked, offers.quantity AS offered, offers.status, listings.quantity_held
+FROM requests
+JOIN offers ON offers.request_id = requests.id
+JOIN listings ON listings.id = offers.listing_id;
+```
+
+Before the buyer accepts, `quantity_held` is not changed by any offer.
+
+**38. A key that may be empty.** Most lots come straight from a search, and some from an offer. So `lots.offer_id` is a foreign key that may be `NULL`. It means "from no offer", and the database checks only the ones that are filled in. An inner join would lose the first kind, so ask with a `LEFT JOIN`:
+
+```sql
+SELECT lots.id, lots.price_per_unit_cents, offers.id IS NOT NULL AS came_from_an_offer
+FROM lots LEFT JOIN offers ON offers.id = lots.offer_id;
+```
+
+The column is also **unique**. That makes it one-to-one: an offer becomes one lot at most, even if the buyer presses the button twice. Many lots may still have `NULL`, because in a unique column two `NULL`s do not count as the same.
+
+**39. The path must lead back to the same place.** From a lot there are two ways to a listing: `lots.listing_id`, and `lots.offer_id` → `offers.listing_id`. If they ever differed, a farmer would lose sacks that were never offered. A foreign key of two columns closes the circle:
+
+```sql
+SELECT conname, pg_get_constraintdef(oid) FROM pg_constraint
+WHERE conrelid = 'lots'::regclass AND contype = 'f';
+```
+
+`(offer_id, listing_id) REFERENCES offers (id, listing_id)` says: this offer exists, **and** it was for this listing. Whenever your diagram has a loop, ask whether both ways round must agree.
+
+**40. A view that makes pairs.** Which requests may a farmer see? No foreign key connects a farmer to a request: they belong together because of a distance. `requests_near_farmers` joins them on that:
+
+```sql
+SELECT users.name, count(*) AS requests, round(min(metres) / 1000) AS nearest_km
+FROM requests_near_farmers
+JOIN users ON users.id = farmer_id
+GROUP BY users.id;
+```
+
+A farmer with two farms near one request would appear twice, so the view has `GROUP BY` farmer and request, and keeps the shorter way with `min`.
+
 ### Check yourself
 
 1. Why is `wards.constituency_id` not unique, while `staff_authenticators.user_id` is?
@@ -1687,6 +1735,7 @@ WHERE lots.status = 'completed' AND payouts.id IS NULL;
 10. Why does `orders` have no column for its total?
 11. A ledger entry has a wrong amount. May you `UPDATE` it?
 12. A lot has two rows in `payouts`. Has the farmer been paid twice?
+13. Why does `requests` not have a column `accepted_offer_id`?
 
 <details>
 <summary>Answers</summary>
@@ -1703,5 +1752,6 @@ WHERE lots.status = 'completed' AND payouts.id IS NULL;
 10. It can be worked out from the lots. If it were stored too, the two could disagree, and nobody would know which was right.
 11. No, and the application's user is not even allowed to. Add a new entry that undoes the difference, with `corrects_entry_id` pointing at the wrong one. Then everyone can see both what happened and that it was put right.
 12. No. The partial unique index allows one row for each lot that has not failed, so all but one of them must be failed tries.
+13. A request may need several offers to be met, and one column holds only one. The "many" side points at the "one" side: each offer says which request it is for, and whether it was accepted.
 
 </details>

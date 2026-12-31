@@ -44,6 +44,8 @@ const schemas = {
   pickup_hours_ahead: count,
   lots_per_order: count.max(20),
   unpaid_orders_per_buyer: count,
+  open_requests_per_buyer: count,
+  request_farmers_told: count.max(200),
   contact_days: count,
   free_change_hours: count,
   handover_tries: count.max(20),

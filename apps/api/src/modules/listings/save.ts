@@ -35,13 +35,14 @@ export interface ListingInOrder {
   farmId: string;
   names: MyListing['names'];
   varietyNote: string | null;
+  unitGrams: number;
 }
 /** What was sold, also after the listing has ended. */
 export async function describeListings(db: Db, ids: string[]): Promise<Map<string, ListingInOrder>> {
   const rows = await db.select().from(listings).where(inArray(listings.id, ids));
   const products = new Map((await allProducts(db)).map((product) => [product.id, product]));
   return new Map(
-    rows.map((row) => [row.id, { farmId: row.farmId, varietyNote: row.varietyNote, names: namesFor(row, products.get(row.productId)) }]),
+    rows.map((row) => [row.id, { farmId: row.farmId, varietyNote: row.varietyNote, unitGrams: row.unitGrams, names: namesFor(row, products.get(row.productId)) }]),
   );
 }
 

@@ -12,6 +12,9 @@ import { Listing } from './pages/buyer/listing.tsx';
 import { Order } from './pages/buyer/order.tsx';
 import { OrderForm } from './pages/buyer/order-form.tsx';
 import { Orders } from './pages/buyer/orders.tsx';
+import { Request } from './pages/buyer/request.tsx';
+import { RequestForm } from './pages/buyer/request-form.tsx';
+import { Requests } from './pages/buyer/requests.tsx';
 import { Results } from './pages/buyer/results.tsx';
 import { SearchForm } from './pages/buyer/search-form.tsx';
 import { Bookings } from './pages/farmer/bookings.tsx';
@@ -21,6 +24,8 @@ import { Farms } from './pages/farmer/farms.tsx';
 import { EditHarvest } from './pages/farmer/harvest-form.tsx';
 import { Harvest } from './pages/farmer/harvest.tsx';
 import { Harvests } from './pages/farmer/harvests.tsx';
+import { Nearby } from './pages/farmer/nearby.tsx';
+import { NearbyRequestPage } from './pages/farmer/nearby-request.tsx';
 import { HarvestMapPage } from './pages/harvest-map.tsx';
 import { Home } from './pages/home.tsx';
 import { NotFound } from './pages/not-found.tsx';
@@ -61,6 +66,11 @@ createRoot(root).render(
             <Route path="orders" element={<Orders />} />
             <Route path="orders/new" element={<OrderForm />} />
             <Route path="orders/:id" element={<Order />} />
+            <Route path="requests" element={<Requests />} />
+            <Route path="requests/new" element={<RequestForm />} />
+            <Route path="requests/:id" element={<Request />} />
+            <Route path="nearby" element={<Nearby />} />
+            <Route path="nearby/:id" element={<NearbyRequestPage />} />
             <Route path="bookings" element={<Bookings />} />
             <Route path="earnings" element={<Earnings />} />
             <Route path="admin/money" element={<Money />} />
