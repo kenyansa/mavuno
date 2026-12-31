@@ -15,6 +15,7 @@ declare module 'fastify' {
 const PUBLIC_ROUTES = new Set([
   'GET /api/health',
   'GET /api/openapi.json',
+  'GET /api/products',
   'GET /api/places/counties',
   'GET /api/places/counties/:id/constituencies',
   'GET /api/places/constituencies/:id/wards',

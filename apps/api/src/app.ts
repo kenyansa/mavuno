@@ -9,6 +9,7 @@ import { deriveKeys } from './lib/crypto.ts';
 import type { Db } from './lib/db.ts';
 import { handleErrors } from './lib/errors.ts';
 import { accountRoutes, checkAccess } from './modules/accounts/index.ts';
+import { catalogueRoutes } from './modules/catalogue/index.ts';
 import { placesRoutes } from './modules/places/index.ts';
 
 export interface Services {
@@ -41,9 +42,11 @@ export async function buildApp({ db, config, logger }: Services): Promise<Fastif
   });
 
   await app.register(placesRoutes, { db, prefix: '/api/places' });
+  const keys = deriveKeys(config.SECRET_KEY);
+  await app.register(catalogueRoutes, { db, keys, prefix: '/api' });
   await app.register(accountRoutes, {
     db,
-    keys: deriveKeys(config.SECRET_KEY),
+    keys,
     secureCookies: config.WEB_ORIGIN.startsWith('https:'),
     prefix: '/api',
   });
