@@ -17,6 +17,14 @@ export interface Messages {
   order_refused: { params: { reference: string }; secret: null };
   order_not_paid: { params: { reference: string }; secret: null };
   hold_ended: { params: Sold; secret: null };
+  /** Phone numbers and names go with the code: they are for one person, and are not kept. */
+  lot_booked_farmer: { params: Sold & { pickupAt: string; balanceCents: number }; secret: { name: string; phone: string } };
+  lot_booked_buyer: {
+    params: Sold & { pickupAt: string; balanceCents: number; ward: string };
+    secret: { name: string; phone: string; code: string };
+  };
+  payment_late: { params: { reference: string; cents: number }; secret: null };
+  money_returned: { params: { reference: string; cents: number }; secret: null };
 }
 /** What a farmer sold, and in which order. */
 type Sold = ProductNames & { reference: string; quantity: number };
@@ -73,5 +81,25 @@ export const templates: { [Name in Template]: Record<Language, Writer<Name>> } =
   hold_ended: {
     en: ({ reference, quantity, nameEn }) => `Mavuno: the buyer did not go on with order ${reference}. Your ${quantity} x ${nameEn} can be booked by others again.`,
     sw: ({ reference, quantity, nameSw }) => `Mavuno: mnunuzi hakuendelea na oda ${reference}. ${quantity} x ${nameSw} zako zinaweza kuagizwa na wengine tena.`,
+  },
+  lot_booked_farmer: {
+    en: ({ reference, quantity, nameEn, pickupAt, balanceCents, name, phone }) =>
+      `Mavuno ${reference}: ${name}, ${phone}, collects ${quantity} x ${nameEn} on ${clockInKenya(pickupAt, 'en')} and pays you ${formatCents(balanceCents)}. Then ask for the code.`,
+    sw: ({ reference, quantity, nameSw, pickupAt, balanceCents, name, phone }) =>
+      `Mavuno ${reference}: ${name}, ${phone}, atachukua ${quantity} x ${nameSw} tarehe ${clockInKenya(pickupAt, 'sw')} na kukulipa ${formatCents(balanceCents)}. Kisha omba nambari.`,
+  },
+  lot_booked_buyer: {
+    en: ({ reference, quantity, nameEn, ward, pickupAt, balanceCents, name, phone, code }) =>
+      `Mavuno ${reference}: ${quantity} x ${nameEn} from ${name}, ${phone}, ${ward}, ${clockInKenya(pickupAt, 'en')}. Check it, pay ${formatCents(balanceCents)}, then give code ${code}. Never tell the code by phone.`,
+    sw: ({ reference, quantity, nameSw, ward, pickupAt, balanceCents, name, phone, code }) =>
+      `Mavuno ${reference}: ${quantity} x ${nameSw} kwa ${name}, ${phone}, ${ward}, ${clockInKenya(pickupAt, 'sw')}. Kagua, lipa ${formatCents(balanceCents)}, kisha toa nambari ${code}. Usiitaje kwa simu.`,
+  },
+  payment_late: {
+    en: ({ reference, cents }) => `Mavuno: your ${formatCents(cents)} for order ${reference} came too late, and the produce is gone. We are sending all of it back.`,
+    sw: ({ reference, cents }) => `Mavuno: ${formatCents(cents)} zako za oda ${reference} zilichelewa, na mazao yameshachukuliwa. Tunakurudishia zote.`,
+  },
+  money_returned: {
+    en: ({ reference, cents }) => `Mavuno: we have sent ${formatCents(cents)} back to your M-Pesa for order ${reference}.`,
+    sw: ({ reference, cents }) => `Mavuno: tumekurudishia ${formatCents(cents)} kwenye M-Pesa yako kwa oda ${reference}.`,
   },
 };

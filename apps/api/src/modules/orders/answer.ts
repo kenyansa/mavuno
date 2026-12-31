@@ -5,6 +5,7 @@ import type { Db } from '../../lib/db.ts';
 import { Refusal } from '../../lib/errors.ts';
 import { readSettings } from '../admin/index.ts';
 import { holdStock, releaseHeld } from '../listings/index.ts';
+import { hasOpenPayment } from '../payments/index.ts';
 import { lockOrder, moveLot, ownLot, ownOrder } from './lots.ts';
 import { lots, orders, type LotRow, type OrderRow } from './tables.ts';
 import { soldIn, tell } from './tell.ts';
@@ -56,6 +57,8 @@ async function endHold(tx: Db, keys: Keys, order: OrderRow, lot: LotRow, actorId
 export async function cancelOrder(db: Db, keys: Keys, buyerId: string, id: string): Promise<void> {
   await db.transaction(async (tx) => {
     const { order, lots: all } = await ownOrder(tx, buyerId, id);
+    // The buyer may be typing the PIN right now.
+    if (await hasOpenPayment(tx, id)) throw new Refusal(409, 'payment_open');
     const accepted = all.filter((lot) => lot.status === 'accepted');
     if (!accepted.length || all.some((lot) => lot.status === 'offered')) throw new Refusal(409, 'lot_changed');
     for (const lot of accepted) await endHold(tx, keys, order, lot, buyerId, 'cancelled');

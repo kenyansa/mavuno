@@ -24,6 +24,7 @@ import {
   type ErrorCode,
   type Language,
   type Me,
+  type Order,
   type PlaceOrder,
   type RegisterInput,
   type SaveFarm,
@@ -94,6 +95,7 @@ export const api = {
     }),
   removePhoto: (listingId: string, id: string) => call(z.null(), 'DELETE', `/me/listings/${listingId}/photos/${id}`),
   placeOrder: (input: PlaceOrder) => call(z.object({ id: z.string() }), 'POST', '/me/orders', input),
+  payOrder: (id: string) => call(z.null(), 'POST', `/me/orders/${id}/pay`),
   cancelOrder: (id: string) => call(z.null(), 'POST', `/me/orders/${id}/cancel`),
   answerLot: (id: string, accept: boolean) => call(z.null(), 'POST', `/me/bookings/${id}/answer`, { accept }),
   signOut: () => call(z.null(), 'POST', '/auth/sign-out'),
@@ -142,6 +144,9 @@ export const listingsQuery = queryOptions({
   queryKey: ['listings'],
   queryFn: () => call(z.array(myListingSchema), 'GET', '/me/listings'),
 });
+/** M-Pesa has been asked, and we do not know the answer yet. */
+export const isPaying = (order: Order | undefined): boolean => order?.payment === 'created' || order?.payment === 'pending';
+
 /** Someone else may answer or pay at any moment, so these are read again while the page is open. */
 const WATCHED = { refetchInterval: 10_000, staleTime: 0 };
 export const orderTermsQuery = queryOptions({
@@ -154,7 +159,13 @@ export const ordersQuery = queryOptions({
   ...WATCHED,
 });
 export const orderQuery = (id: string) =>
-  queryOptions({ queryKey: ['orders', id], queryFn: () => call(orderSchema, 'GET', `/me/orders/${id}`), ...WATCHED });
+  queryOptions({
+    queryKey: ['orders', id],
+    queryFn: () => call(orderSchema, 'GET', `/me/orders/${id}`),
+    ...WATCHED,
+    // The buyer is waiting for the phone to ring, and then for the farmer's number.
+    refetchInterval: (query) => (isPaying(query.state.data) ? 2000 : WATCHED.refetchInterval),
+  });
 export const bookingsQuery = queryOptions({
   queryKey: ['bookings'],
   queryFn: () => call(z.array(bookingSchema), 'GET', '/me/bookings'),

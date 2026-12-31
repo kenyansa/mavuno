@@ -1,5 +1,5 @@
 import type { Language } from '@mavuno/shared';
-import { eq, sql } from 'drizzle-orm';
+import { eq, inArray, sql } from 'drizzle-orm';
 import type { Db } from '../../lib/db.ts';
 import { users } from './tables.ts';
 
@@ -7,6 +7,20 @@ import { users } from './tables.ts';
 export async function contactOf(tx: Db, userId: string): Promise<{ phone: string; language: Language } | null> {
   const [user] = await tx.select({ phone: users.phone, language: users.language }).from(users).where(eq(users.id, userId));
   return user?.phone ? { phone: user.phone, language: user.language } : null;
+}
+
+export interface Person {
+  name: string;
+  businessName: string | null;
+  phone: string | null;
+}
+/** Who people are. Only for those who may know: see where it is called. */
+export async function peopleIn(db: Db, ids: string[]): Promise<Map<string, Person>> {
+  const rows = await db
+    .select({ id: users.id, name: users.name, businessName: users.businessName, phone: users.phone })
+    .from(users)
+    .where(inArray(users.id, ids));
+  return new Map(rows.map(({ id, ...person }) => [id, person]));
 }
 
 export type TrustLevel = 'new' | 'verified' | 'trusted';

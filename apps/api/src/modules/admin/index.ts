@@ -44,6 +44,7 @@ const schemas = {
   pickup_hours_ahead: count,
   lots_per_order: count.max(20),
   unpaid_orders_per_buyer: count,
+  contact_days: count,
   open_order_cents_new: wholeShillings,
   open_order_cents_verified: wholeShillings,
   open_order_cents_trusted: wholeShillings,

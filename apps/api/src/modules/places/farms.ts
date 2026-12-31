@@ -43,6 +43,14 @@ export async function farmPlaces(db: Db, farmIds: string[]): Promise<Map<string,
   return new Map(rows.map(({ id, place }) => [id, place]));
 }
 
+/** Exactly where farms are. Only for a buyer who has paid a deposit. */
+export async function farmPins(db: Db, farmIds: string[]): Promise<Map<string, Point>> {
+  const { rows } = await db.execute<{ id: string } & Point & Record<string, unknown>>(sql`
+    SELECT id, ST_Y(pin::geometry) AS latitude, ST_X(pin::geometry) AS longitude
+    FROM farms WHERE pin IS NOT NULL AND ${inArray(farms.id, farmIds)}`);
+  return new Map(rows.map(({ id, latitude, longitude }) => [id, { latitude, longitude }]));
+}
+
 const toPin = (pin: Point | null) =>
   pin ? sql`ST_MakePoint(${pin.longitude}, ${pin.latitude})::geography` : sql`NULL::geography`;
 

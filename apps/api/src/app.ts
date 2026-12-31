@@ -13,6 +13,7 @@ import { catalogueRoutes } from './modules/catalogue/index.ts';
 import { diskPhotoStore, listingRoutes } from './modules/listings/index.ts';
 import { matchingRoutes } from './modules/matching/index.ts';
 import { orderRoutes, promisedPickups } from './modules/orders/index.ts';
+import { paymentRoutes } from './modules/payments/index.ts';
 import { farmRoutes, placesRoutes } from './modules/places/index.ts';
 
 export interface Services {
@@ -50,6 +51,7 @@ export async function buildApp({ db, config, logger }: Services): Promise<Fastif
   await app.register(catalogueRoutes, { db, keys, prefix: '/api' });
   const photos = diskPhotoStore(config.PHOTO_FOLDER);
   await app.register(listingRoutes, { db, photos, promised: promisedPickups, prefix: '/api' });
+  await app.register(paymentRoutes, { db, keys, prefix: '/api' });
   await app.register(orderRoutes, { db, keys, prefix: '/api' });
   await app.register(matchingRoutes, { db, photos, prefix: '/api' });
   await app.register(accountRoutes, {

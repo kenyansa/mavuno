@@ -30,7 +30,7 @@ async function signUpAsBuyer(page: Page, phone: string) {
   await page.getByRole('button', { name: 'Create account' }).click();
 }
 
-test('a buyer orders, and the farmer accepts', async ({ page, browser }) => {
+test('a buyer orders, the farmer accepts, the buyer pays, and they meet', async ({ page, browser }) => {
   // Two people sign up in it.
   test.slow();
   const farmer = await (await browser.newContext()).newPage();
@@ -70,9 +70,43 @@ test('a buyer orders, and the farmer accepts', async ({ page, browser }) => {
 
   // The buyer's page looks again by itself.
   await expect(page.getByText('Ready to pay')).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByText(/^Pay KES 1,560 by/)).toBeVisible();
+  await expect(page.getByText(/^Pay KES 1,560 by \d/)).toBeVisible();
+
+  await page.getByRole('button', { name: 'Pay KES 1,560 by M-Pesa' }).click();
+  await expect(page.getByText(/^We have asked M-Pesa/)).toBeVisible();
+  await expect(page.getByText('Your code for the farmer')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('Farmer: Wanjiru Mfano')).toBeVisible();
+  await expect(page.getByRole('link', { name: /^Call 07/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'See the farm on a map' })).toBeVisible();
+  await expectAccessible(page);
+
+  await farmer.reload();
+  await expect(farmer.getByText('Buyer: Otieno Mfano')).toBeVisible();
+  await expect(farmer.getByText(/The buyer pays you KES 10,800 at the farm/)).toBeVisible();
+  await expectAccessible(farmer);
+  await farmer.context().close();
+});
+
+test('a payment fails, and the buyer changes their mind', async ({ page, browser }) => {
+  test.slow();
+  const farmer = await (await browser.newContext()).newPage();
+  const { listing } = await farmerWithHarvest(farmer);
+  await page.goto(`/listings/${listing.id}?wardId=${WARDS.nairobi}`);
+  await page.getByLabel(/^How many/).fill('2');
+  await page.getByRole('button', { name: 'Order this' }).click();
+  // The fake M-Pesa says no to every number that ends like this.
+  await signUpAsBuyer(page, `${newPhone().slice(0, 6)}0000`);
+  await page.getByLabel('Pickup day').fill(addDays(todayInKenya(), 8));
+  await page.getByRole('button', { name: 'Send to the farmers' }).click();
+  await expect(page.getByText('Waiting for the farmers')).toBeVisible();
+  await farmer.goto('/bookings');
+  await farmer.getByRole('button', { name: 'Accept' }).click();
+  await page.getByRole('button', { name: /^Pay KES/ }).click({ timeout: 20_000 });
+  await expect(page.getByText(/^M-Pesa did not take the payment/)).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('button', { name: /^Pay KES/ })).toBeVisible();
+
+  const reference = (await page.getByRole('heading', { level: 1 }).textContent()) ?? '';
   await page.goto('/orders');
-  await expect(page.getByRole('link', { name: `${reference}: Mangoes` })).toBeVisible();
   await expectAccessible(page);
   await page.getByRole('link', { name: `${reference}: Mangoes` }).click();
   await page.getByRole('button', { name: 'Cancel this order' }).click();

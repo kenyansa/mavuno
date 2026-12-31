@@ -7,7 +7,8 @@ import { connect } from './lib/db.ts';
 import { describeError } from './lib/log.ts';
 import { cleanUpSignIn } from './modules/accounts/index.ts';
 import { expireListings } from './modules/listings/index.ts';
-import { expireHolds, expireOffers } from './modules/orders/index.ts';
+import { expireHolds, expireOffers, moneyEvents } from './modules/orders/index.ts';
+import { fakePaymentProvider, moveMoney } from './modules/payments/index.ts';
 import { cleanUpMessages, deliverMessages, fakeMessageProvider } from './modules/notifications/index.ts';
 
 const logger = pino({ name: 'worker' });
@@ -17,6 +18,8 @@ const config = readConfig();
 const keys = deriveKeys(config.SECRET_KEY);
 const { db, close } = connect(config.DATABASE_URL, logError('Lost a database connection'));
 const provider = fakeMessageProvider(config.FAKE_SMS_FILE);
+const mpesa = fakePaymentProvider(config.FAKE_MPESA_FILE);
+const events = moneyEvents(keys);
 
 // Timers. The migrations made the schema, so pg-boss only adds its tables.
 const boss = new PgBoss({ connectionString: config.DATABASE_URL, schema: 'pgboss', createSchema: false, max: 2 });
@@ -48,14 +51,20 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => 
 logger.info('Worker started');
 
 while (!stopping.signal.aborted) {
-  const taken = await deliverMessages(db, keys, provider, (id, error) =>
+  const sent = await deliverMessages(db, keys, provider, (id, error) =>
     logger.warn({ message: id, error: describeError(error) }, 'An SMS was not sent'),
   ).catch((error: unknown) => {
     logError('Could not read the waiting messages')(error);
     return 0;
   });
+  const moved = await moveMoney(db, mpesa, events, (kind, id, error) =>
+    logger.warn({ kind, id, error: describeError(error) }, 'M-Pesa has to be asked again'),
+  ).catch((error: unknown) => {
+    logError('Could not read the waiting transfers')(error);
+    return 0;
+  });
   // Nothing waiting: look again in a second.
-  if (!taken) await wait(1000, undefined, { signal: stopping.signal }).catch(() => undefined);
+  if (!sent && !moved) await wait(1000, undefined, { signal: stopping.signal }).catch(() => undefined);
 }
 
 await boss.stop();

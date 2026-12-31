@@ -2,6 +2,7 @@ import { formatCents, type Booking } from '@mavuno/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { api, bookingsQuery, listingsQuery } from '../../api.ts';
+import { ContactCard } from '../../parts/contact-card.tsx';
 import { Failure } from '../../parts/form.tsx';
 import { useClock, useName } from '../../parts/names.ts';
 import { Page } from '../../parts/page.tsx';
@@ -56,6 +57,8 @@ function Row({ booking }: { booking: Booking }) {
       ) : (
         <p className="font-semibold text-soft">{t(`order.lot.${booking.status}`)}</p>
       )}
+      {booking.contact && <ContactCard contact={booking.contact} title={t('booking.yourBuyer')} />}
+      {booking.status === 'booked' && <p>{t('booking.bookedNote', { amount: formatCents(booking.balanceCents) })}</p>}
       {booking.status === 'accepted' && (
         <p>
           {booking.paymentDueAt ? t('booking.acceptedNote', { time: clock(booking.paymentDueAt) }) : t('booking.acceptedWaiting')}

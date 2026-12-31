@@ -40,6 +40,8 @@ const PUBLIC_ROUTES = new Set([
   'POST /api/auth/sign-in',
   'POST /api/auth/register',
   'POST /api/auth/authenticator',
+  // The address holds a secret.
+  'POST /api/mpesa/callbacks/:secret',
 ]);
 
 /** Stops the API from starting if a route does not say who may use it. */

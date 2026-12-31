@@ -2,13 +2,16 @@ import { z } from 'zod';
 import { daySchema } from './dates.ts';
 import { MAX_QUANTITY, namesSchema } from './listings.ts';
 import type { Cents } from './money.ts';
-import { wardIdSchema, wardPlaceSchema } from './places.ts';
+import { pointSchema, wardIdSchema, wardPlaceSchema } from './places.ts';
 
 export const LOT_STATUSES = [
   'offered', 'accepted', 'booked', 'completed', 'declined', 'expired', 'cancelled',
   'cancelled_by_buyer', 'cancelled_by_farmer', 'disputed', 'refunded', 'split',
 ] as const;
 export type LotStatus = (typeof LOT_STATUSES)[number];
+
+export const PAYMENT_STATUSES = ['created', 'pending', 'succeeded', 'failed'] as const;
+export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
 
 /** Where an order is as a whole. Worked out from its lots, so the two can never disagree. */
 export const ORDER_STAGES = ['waiting', 'to_pay', 'booked', 'ended'] as const;
@@ -96,6 +99,18 @@ export const answerLotSchema = z.object({ accept: z.boolean() });
 
 const cents = z.number().int();
 const time = z.iso.datetime();
+
+/** The other side of a lot, once the deposit is paid and until some time after the end. */
+export const contactSchema = z.object({
+  name: z.string(),
+  businessName: z.string().nullable(),
+  /** Empty once they have deleted their account. */
+  phone: z.string().nullable(),
+  /** Where the farm is, if the farmer has marked it. Only the buyer gets it. */
+  pin: pointSchema.nullable(),
+});
+export type Contact = z.infer<typeof contactSchema>;
+
 /** One farmer's part of an order, as both sides see it. */
 export const lotSchema = z.object({
   id: z.uuid(),
@@ -114,6 +129,7 @@ export const lotSchema = z.object({
   balanceCents: cents,
   pickupAt: time,
   respondBy: time,
+  contact: contactSchema.nullable(),
 });
 export type Lot = z.infer<typeof lotSchema>;
 
@@ -126,7 +142,10 @@ export const orderSchema = z.object({
   /** The deposits and the fee of the lots that go on. */
   depositCents: cents,
   feeCents: cents,
-  lots: z.array(lotSchema),
+  /** How the newest payment went. */
+  payment: z.enum(PAYMENT_STATUSES).nullable(),
+  /** The code is for the buyer alone, who gives it to the farmer after checking the produce. */
+  lots: z.array(lotSchema.extend({ code: z.string().nullable() })),
 });
 export type Order = z.infer<typeof orderSchema>;
 

@@ -5,6 +5,7 @@ import { signedIn } from '../../lib/access.ts';
 import type { Keys } from '../../lib/crypto.ts';
 import type { Db } from '../../lib/db.ts';
 import { answerLot, cancelOrder } from './answer.ts';
+import { payOrder } from './pay.ts';
 import { placeOrder } from './place.ts';
 import { myBookings, myOrder, myOrders, orderTerms } from './read.ts';
 
@@ -23,15 +24,20 @@ export const orderRoutes: FastifyPluginAsyncZod<{ db: Db; keys: Keys }> = async 
   app.get('/order-terms', { config: buyer, schema: { response: { 200: orderTermsSchema } } }, () => orderTerms(db));
 
   app.get('/me/orders', { config: buyer, schema: { response: { 200: z.array(orderSchema) } } }, (request) =>
-    myOrders(db, signedIn(request.user).id),
+    myOrders(db, keys, signedIn(request.user).id),
   );
 
   app.get('/me/orders/:id', { config: buyer, schema: { params, response: { 200: orderSchema } } }, (request) =>
-    myOrder(db, signedIn(request.user).id, request.params.id),
+    myOrder(db, keys, signedIn(request.user).id, request.params.id),
   );
 
   app.post('/me/orders/:id/cancel', { config: buyer, schema: { params, response: done } }, async (request, reply) => {
     await cancelOrder(db, keys, signedIn(request.user).id, request.params.id);
+    return reply.status(204).send(null);
+  });
+
+  app.post('/me/orders/:id/pay', { config: buyer, schema: { params, response: done } }, async (request, reply) => {
+    await payOrder(db, signedIn(request.user).id, request.params.id);
     return reply.status(204).send(null);
   });
 

@@ -1,10 +1,11 @@
-import { formatCents, type Lot, type Order as OrderData } from '@mavuno/shared';
+import { formatCents, type Order as OrderData } from '@mavuno/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
-import { api, ApiFailure, orderQuery, ordersQuery } from '../../api.ts';
-import { Failure, TextButton } from '../../parts/form.tsx';
+import { api, ApiFailure, isPaying, orderQuery, ordersQuery } from '../../api.ts';
+import { ContactCard } from '../../parts/contact-card.tsx';
+import { Failure, Submit, TextButton } from '../../parts/form.tsx';
 import { useClock, useName } from '../../parts/names.ts';
 import { Page } from '../../parts/page.tsx';
 import { NotFound } from '../not-found.tsx';
@@ -24,6 +25,7 @@ function Details({ order }: { order: OrderData }) {
   const { t } = useTranslation();
   const clock = useClock();
   const payCents = order.depositCents + order.feeCents;
+  const paying = isPaying(order);
   const goesOn = order.lots.filter((lot) => !['declined', 'expired', 'cancelled'].includes(lot.status));
   return (
     <Page title={order.reference}>
@@ -33,22 +35,47 @@ function Details({ order }: { order: OrderData }) {
         {order.stage === 'to_pay' && order.paymentDueAt && (
           <p>{t('order.payBy', { amount: formatCents(payCents), time: clock(order.paymentDueAt) })}</p>
         )}
+        {order.stage === 'to_pay' && paying && <p className="mt-2 font-semibold">{t('order.paying')}</p>}
+        {order.stage === 'to_pay' && order.payment === 'failed' && <p className="mt-2 font-semibold text-alert">{t('order.payFailed')}</p>}
+        {order.stage === 'ended' && paying && <p>{t('order.payingLate')}</p>}
       </div>
-      {order.stage === 'to_pay' && <p className="mt-2 text-soft">{t('order.payLater')}</p>}
+      {order.stage === 'to_pay' && !paying && <Pay id={order.id} amount={formatCents(payCents)} />}
       <ul className="mt-6 divide-y divide-line/40 border-y border-line/40">
         {order.lots.map((lot) => (
           <LotRow key={lot.id} lot={lot} />
         ))}
       </ul>
       {goesOn.length > 0 && (
-        <Sums valueCents={goesOn.reduce((sum, lot) => sum + lot.valueCents, 0)} depositCents={order.depositCents} feeCents={order.feeCents} />
+        <Sums valueCents={goesOn.reduce((sum, lot) => sum + lot.valueCents, 0)} depositCents={order.depositCents} feeCents={order.feeCents} isPaid={order.stage === 'booked'} />
       )}
-      {order.stage === 'to_pay' && <Cancel id={order.id} />}
+      {order.stage === 'to_pay' && !paying && <Cancel id={order.id} />}
     </Page>
   );
 }
 
-function LotRow({ lot }: { lot: Lot }) {
+/** Rings the buyer's own phone, where M-Pesa asks for the PIN. */
+function Pay({ id, amount }: { id: string; amount: string }) {
+  const { t } = useTranslation();
+  const queries = useQueryClient();
+  const pay = useMutation({
+    mutationFn: () => api.payOrder(id),
+    onSettled: () => queries.invalidateQueries({ queryKey: ordersQuery.queryKey }),
+  });
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        pay.mutate();
+      }}
+    >
+      <Failure error={pay.error} />
+      <Submit busy={pay.isPending}>{t('order.pay', { amount })}</Submit>
+      <p className="mt-2 text-base text-soft">{t('order.payHint')}</p>
+    </form>
+  );
+}
+
+function LotRow({ lot }: { lot: OrderData['lots'][number] }) {
   const { t } = useTranslation();
   const name = useName();
   const clock = useClock();
@@ -66,6 +93,14 @@ function LotRow({ lot }: { lot: Lot }) {
       <p>{t('listing.placeValue', lot.place)}</p>
       <p>{t('order.pickup')}: {clock(lot.pickupAt)}</p>
       <p className="font-semibold text-soft">{t(`order.lot.${lot.status}`)}</p>
+      {lot.contact && <ContactCard contact={lot.contact} title={t('order.yourFarmer')} />}
+      {lot.code && (
+        <div className="mt-3 rounded-md border-2 border-leaf bg-white p-4">
+          <p className="font-semibold">{t('order.code')}</p>
+          <p className="font-mono text-3xl font-bold tracking-widest">{lot.code}</p>
+          <p className="text-base">{t('order.codeHint', { amount: formatCents(lot.balanceCents) })}</p>
+        </div>
+      )}
       {lot.status === 'offered' && <p className="text-base text-soft">{t('order.answerBy', { time: clock(lot.respondBy) })}</p>}
     </li>
   );

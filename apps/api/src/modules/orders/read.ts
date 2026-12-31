@@ -1,17 +1,31 @@
 import { orderStage, valueOf, type Booking, type Lot, type Order, type OrderTerms } from '@mavuno/shared';
 import { and, asc, desc, eq, getTableColumns, inArray } from 'drizzle-orm';
+import type { Keys } from '../../lib/crypto.ts';
 import type { Db } from '../../lib/db.ts';
 import { Refusal } from '../../lib/errors.ts';
+import { peopleIn } from '../accounts/index.ts';
 import { readSettings } from '../admin/index.ts';
 import { describeListings } from '../listings/index.ts';
-import { farmPlaces } from '../places/index.ts';
+import { latestPayments } from '../payments/index.ts';
+import { farmPins, farmPlaces } from '../places/index.ts';
+import { handoverCode } from './code.ts';
 import { lots, orders, type LotRow, type OrderRow } from './tables.ts';
 
-/** Lots in the words that both sides see. Contacts are not among them. */
-async function describeLots<Row extends LotRow>(db: Db, rows: Row[]): Promise<{ row: Row; lot: Lot }[]> {
+/** The two know each other from the deposit until some days after the end. */
+const mayMeet = (row: LotRow, days: number): boolean =>
+  !['offered', 'accepted', 'declined', 'expired', 'cancelled'].includes(row.status) &&
+  (row.endedAt === null || row.endedAt.getTime() > Date.now() - days * 24 * 3_600_000);
+
+/** Lots in words, for one of the two sides. This is the only place that gives anyone a contact or a pin. */
+async function describeLots<Row extends LotRow>(db: Db, rows: Row[], reader: 'buyer' | 'farmer'): Promise<{ row: Row; lot: Lot }[]> {
+  const { contact_days: days } = await readSettings(db, 'contact_days');
+  const met = rows.filter((row) => mayMeet(row, days));
+  const people = await peopleIn(db, met.map((row) => (reader === 'buyer' ? row.farmerId : row.buyerId)));
   const listings = await describeListings(db, rows.map((row) => row.listingId));
   const places = await farmPlaces(db, [...listings.values()].map((listing) => listing.farmId));
+  const pins = reader === 'buyer' ? await farmPins(db, met.map((row) => listings.get(row.listingId)?.farmId ?? '')) : null;
   return rows.map((row) => {
+    const other = met.includes(row) ? people.get(reader === 'buyer' ? row.farmerId : row.buyerId) : undefined;
     const listing = listings.get(row.listingId);
     const place = listing && places.get(listing.farmId);
     // Foreign keys make sure of both.
@@ -32,6 +46,7 @@ async function describeLots<Row extends LotRow>(db: Db, rows: Row[]): Promise<{ 
       balanceCents: Math.max(0, valueCents - row.depositCents),
       pickupAt: row.pickupAt.toISOString(),
       respondBy: row.respondBy.toISOString(),
+      contact: other ? { ...other, pin: pins?.get(listing.farmId) ?? null } : null,
     };
     return { row, lot };
   });
@@ -40,10 +55,11 @@ async function describeLots<Row extends LotRow>(db: Db, rows: Row[]): Promise<{ 
 /** Lots that will not go on are no part of what an order costs. */
 const GONE = new Set(['declined', 'expired', 'cancelled']);
 
-async function readOrders(db: Db, rows: OrderRow[]): Promise<Order[]> {
+async function readOrders(db: Db, keys: Keys, rows: OrderRow[]): Promise<Order[]> {
   if (!rows.length) return [];
   const all = await db.select().from(lots).where(inArray(lots.orderId, rows.map((row) => row.id))).orderBy(asc(lots.id));
-  const described = await describeLots(db, all);
+  const described = await describeLots(db, all, 'buyer');
+  const payments = await latestPayments(db, rows.map((row) => row.id));
   return rows.map((row) => {
     const own = described.filter((one) => one.row.orderId === row.id);
     const costing = own.map((one) => one.row).filter((lot) => !GONE.has(lot.status));
@@ -55,7 +71,8 @@ async function readOrders(db: Db, rows: OrderRow[]): Promise<Order[]> {
       paymentDueAt: row.paymentDueAt?.toISOString() ?? null,
       depositCents: costing.reduce((sum, lot) => sum + lot.depositCents, 0),
       feeCents: costing.reduce((sum, lot) => sum + lot.feeCents, 0),
-      lots: own.map((one) => one.lot),
+      payment: payments.get(row.id) ?? null,
+      lots: own.map((one) => ({ ...one.lot, code: one.row.status === 'booked' ? handoverCode(keys, one.row.id) : null })),
     };
   });
 }
@@ -73,11 +90,11 @@ export async function orderTerms(db: Db): Promise<OrderTerms> {
   };
 }
 
-export const myOrders = async (db: Db, buyerId: string): Promise<Order[]> =>
-  readOrders(db, await db.select().from(orders).where(eq(orders.buyerId, buyerId)).orderBy(desc(orders.createdAt)).limit(100));
+export const myOrders = async (db: Db, keys: Keys, buyerId: string): Promise<Order[]> =>
+  readOrders(db, keys, await db.select().from(orders).where(eq(orders.buyerId, buyerId)).orderBy(desc(orders.createdAt)).limit(100));
 
-export async function myOrder(db: Db, buyerId: string, id: string): Promise<Order> {
-  const [order] = await readOrders(db, await db.select().from(orders).where(and(eq(orders.id, id), eq(orders.buyerId, buyerId))));
+export async function myOrder(db: Db, keys: Keys, buyerId: string, id: string): Promise<Order> {
+  const [order] = await readOrders(db, keys, await db.select().from(orders).where(and(eq(orders.id, id), eq(orders.buyerId, buyerId))));
   if (!order) throw new Refusal(404, 'not_found');
   return order;
 }
@@ -92,7 +109,7 @@ export async function myBookings(db: Db, farmerId: string): Promise<Booking[]> {
     .orderBy(desc(lots.id))
     .limit(200);
   if (!rows.length) return [];
-  return (await describeLots(db, rows)).map(({ row, lot }) => ({
+  return (await describeLots(db, rows, 'farmer')).map(({ row, lot }) => ({
     ...lot,
     reference: row.reference,
     paymentDueAt: row.paymentDueAt?.toISOString() ?? null,
