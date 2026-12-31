@@ -21,6 +21,7 @@ const PUBLIC_ROUTES = new Set([
   'POST /api/auth/codes',
   'POST /api/auth/sign-in',
   'POST /api/auth/register',
+  'POST /api/auth/authenticator',
 ]);
 
 /** Stops the API from starting if a route does not say who may use it. */

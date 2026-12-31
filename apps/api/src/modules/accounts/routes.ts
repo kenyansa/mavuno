@@ -1,4 +1,5 @@
 import {
+  authenticatorSchema,
   changeLanguageSchema,
   meSchema,
   registerSchema,
@@ -19,13 +20,15 @@ import { readSettings } from '../admin/index.ts';
 import { audit } from '../audit/index.ts';
 import { describeWard } from '../places/index.ts';
 import { SESSION_COOKIE, signedIn } from './access.ts';
+import { askForAuthenticator, checkAuthenticator } from './authenticator.ts';
 import { checkCode, sendCode, useCode } from './codes.ts';
+import { readPass, writePass } from './pass.ts';
 import { register } from './register.ts';
-import { endSession, findSession, mayUseAccount, startSession } from './sessions.ts';
-import { readPass, writePass } from './sign-up-pass.ts';
+import { endSession, findSession, mayUseAccount, startSession, type NewSession } from './sessions.ts';
 import { users } from './tables.ts';
 
-const PASS_COOKIE = 'mavuno_sign_up';
+const SIGN_UP = { name: 'mavuno_sign_up', path: '/api/auth/register' };
+const STAFF = { name: 'mavuno_staff', path: '/api/auth/authenticator' };
 
 interface Options {
   db: Db;
@@ -36,8 +39,8 @@ interface Options {
 
 export const accountRoutes: FastifyPluginAsyncZod<Options> = async (app, { db, keys, secureCookies }) => {
   const cookie = { httpOnly: true, sameSite: 'lax', secure: secureCookies } as const;
-  const setSession = (reply: FastifyReply, { token, days }: { token: string; days: number }) =>
-    reply.setCookie(SESSION_COOKIE, token, { ...cookie, path: '/', maxAge: days * 86_400 });
+  const setSession = (reply: FastifyReply, { token, seconds }: NewSession) =>
+    reply.setCookie(SESSION_COOKIE, token, { ...cookie, path: '/', maxAge: seconds });
 
   async function me(token: string): Promise<Me> {
     const user = signedIn(await findSession(db, token));
@@ -59,32 +62,52 @@ export const accountRoutes: FastifyPluginAsyncZod<Options> = async (app, { db, k
     async (request, reply) => {
       const { phone, code } = request.body;
       const codeId = await checkCode(db, keys, phone, code);
-      const session = await db.transaction(async (tx) => {
+      const outcome = await db.transaction(async (tx) => {
         await useCode(tx, codeId);
-        const { rows } = await tx.execute<{ id: string; allowed: boolean; roles: string[] }>(sql`
-          SELECT id, ${mayUseAccount} AS allowed,
+        const { rows } = await tx.execute<{ id: string; name: string; allowed: boolean; roles: string[] }>(sql`
+          SELECT id, name, ${mayUseAccount} AS allowed,
                  ARRAY(SELECT role FROM user_roles WHERE user_id = users.id) AS roles
           FROM users WHERE phone = ${phone}`);
         const user = rows[0];
-        if (!user) return null;
+        if (!user) return { status: 'new' as const };
         if (!user.allowed) throw new Refusal(403, 'account_blocked');
-        // Staff also need an authenticator app, which is not built yet.
-        if (STAFF_ROLES.some((role) => user.roles.includes(role))) throw new Refusal(403, 'staff_sign_in');
+        if (STAFF_ROLES.some((role) => user.roles.includes(role))) {
+          return { status: 'authenticator' as const, userId: user.id, setupUri: await askForAuthenticator(tx, keys, user) };
+        }
         await audit(tx, { actorId: user.id, action: 'user.signed_in', entityType: 'user', entityId: user.id });
-        return startSession(tx, user.id);
+        return { status: 'signed-in' as const, session: await startSession(tx, user.id, 'trader') };
       });
 
-      if (session) {
-        setSession(reply, session);
-        return { status: 'signed-in' as const, me: await me(session.token) };
+      if (outcome.status === 'signed-in') {
+        setSession(reply, outcome.session);
+        return { status: outcome.status, me: await me(outcome.session.token) };
       }
-      const { sign_up_minutes: minutes } = await readSettings(db, 'sign_up_minutes');
-      reply.setCookie(PASS_COOKIE, writePass(keys, phone, minutes), {
-        ...cookie,
-        path: '/api/auth/register',
-        maxAge: minutes * 60,
+      const minutes = await readSettings(db, 'sign_up_minutes', 'staff_sign_in_minutes');
+      if (outcome.status === 'authenticator') {
+        const pass = writePass(keys, 'staff', outcome.userId, minutes.staff_sign_in_minutes);
+        reply.setCookie(STAFF.name, pass, { ...cookie, path: STAFF.path, maxAge: minutes.staff_sign_in_minutes * 60 });
+        return { status: outcome.status, setupUri: outcome.setupUri };
+      }
+      const pass = writePass(keys, 'sign-up', phone, minutes.sign_up_minutes);
+      reply.setCookie(SIGN_UP.name, pass, { ...cookie, path: SIGN_UP.path, maxAge: minutes.sign_up_minutes * 60 });
+      return { status: outcome.status };
+    },
+  );
+
+  app.post(
+    '/auth/authenticator',
+    { config: { access: 'public' }, schema: { body: authenticatorSchema, response: { 200: meSchema } } },
+    async (request, reply) => {
+      const userId = readPass(keys, 'staff', request.cookies[STAFF.name]);
+      if (!userId) throw new Refusal(403, 'authenticator_expired');
+      await checkAuthenticator(db, keys, userId, request.body.code);
+      const session = await db.transaction(async (tx) => {
+        await audit(tx, { actorId: userId, action: 'user.signed_in', entityType: 'user', entityId: userId });
+        return startSession(tx, userId, 'staff');
       });
-      return { status: 'new' as const };
+      reply.clearCookie(STAFF.name, { ...cookie, path: STAFF.path });
+      setSession(reply, session);
+      return me(session.token);
     },
   );
 
@@ -92,10 +115,10 @@ export const accountRoutes: FastifyPluginAsyncZod<Options> = async (app, { db, k
     '/auth/register',
     { config: { access: 'public' }, schema: { body: registerSchema, response: { 201: meSchema } } },
     async (request, reply) => {
-      const phone = readPass(keys, request.cookies[PASS_COOKIE] ?? '');
+      const phone = readPass(keys, 'sign-up', request.cookies[SIGN_UP.name]);
       if (!phone) throw new Refusal(403, 'sign_up_expired');
       const session = await register(db, phone, request.body);
-      reply.clearCookie(PASS_COOKIE, { ...cookie, path: '/api/auth/register' });
+      reply.clearCookie(SIGN_UP.name, { ...cookie, path: SIGN_UP.path });
       setSession(reply, session);
       return reply.status(201).send(await me(session.token));
     },

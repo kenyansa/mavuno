@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "node --watch --env-file=../../.env src/server.ts",
     "dev:worker": "node --watch --env-file=../../.env src/worker.ts",
+    "staff": "node --env-file=../../.env src/add-staff.ts",
     "migrate": "node --env-file=../../.env src/migrate.ts"
   },
   "dependencies": {

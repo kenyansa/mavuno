@@ -10,14 +10,22 @@ export interface SignedInUser extends Omit<Me, 'place'> {
   wardId: number;
 }
 
+export interface NewSession {
+  token: string;
+  /** How long the cookie should last. */
+  seconds: number;
+}
+
 /** Signs a user in, and gives the secret for their cookie. Only its hash is saved. */
-export async function startSession(tx: Db, userId: string): Promise<{ token: string; days: number }> {
-  const { session_days: days } = await readSettings(tx, 'session_days');
+export async function startSession(tx: Db, userId: string, kind: 'trader' | 'staff'): Promise<NewSession> {
+  const settings = await readSettings(tx, 'session_days', 'staff_session_hours');
+  // Staff see other people's details, so a computer they forgot to sign out of matters more.
+  const hours = kind === 'staff' ? settings.staff_session_hours : settings.session_days * 24;
   const token = randomBytes(32).toString('base64url');
   await tx.execute(sql`
     INSERT INTO sessions (user_id, token_hash, expires_at)
-    VALUES (${userId}, ${sha256(token)}, now() + make_interval(days => ${days}))`);
-  return { token, days };
+    VALUES (${userId}, ${sha256(token)}, now() + make_interval(hours => ${hours}))`);
+  return { token, seconds: hours * 3600 };
 }
 
 /** Whether an account may be used now. A suspension ends by itself at its time. */
