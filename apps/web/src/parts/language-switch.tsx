@@ -28,7 +28,7 @@ export function LanguageSwitch() {
           lang={language}
           aria-pressed={i18n.language === language}
           onClick={() => void choose(language)}
-          className="min-h-11 cursor-pointer border-b-4 border-transparent px-2 aria-pressed:border-maize aria-pressed:font-semibold"
+          className="min-h-11 cursor-pointer border-b-4 border-transparent px-1.5 sm:px-2 aria-pressed:border-maize aria-pressed:font-semibold"
         >
           {/* Small phones have room only for the short form. Screen readers get both. */}
           <span className="uppercase sm:hidden">{language} </span>
