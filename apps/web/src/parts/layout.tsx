@@ -1,3 +1,4 @@
+import { todayInKenya } from '@mavuno/shared';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link, Outlet } from 'react-router';
@@ -15,7 +16,7 @@ export function Layout() {
         {t('nav.skip')}
       </a>
       <header className="on-dark bg-leaf text-white">
-        <div className="mx-auto flex max-w-5xl items-center gap-x-2 px-4 py-2 sm:gap-x-6">
+        <div className="flex items-center gap-x-2 px-4 py-2 sm:gap-x-6 sm:px-8">
           <Link to="/" aria-label={t('nav.home')} className="mr-auto inline-flex min-h-11 shrink-0 items-center">
             <img src="/logo-on-dark.svg" alt="" width="149" height="36" className="h-6 w-auto max-w-none min-[22rem]:h-7 sm:h-9" />
           </Link>
@@ -29,9 +30,9 @@ export function Layout() {
         <Outlet />
       </main>
       <footer className="border-t border-line/40 text-base text-soft">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-6 px-4 py-4">
-          <p className="mr-auto">{t('demo')}</p>
-          <div className="flex flex-wrap gap-x-6">
+        <div className="mx-auto flex max-w-5xl flex-col items-center gap-y-1 px-4 py-4 text-center">
+          <p>{t('demo')}</p>
+          <div className="flex flex-wrap justify-center gap-x-6">
             <Link to="/search" className={`${link} text-leaf`}>
               {t('search.title')}
             </Link>
@@ -45,6 +46,7 @@ export function Layout() {
               {t('nav.rules')}
             </Link>
           </div>
+          <p>{t('copyright', { year: todayInKenya().slice(0, 4) })}</p>
         </div>
       </footer>
     </div>

@@ -4,6 +4,7 @@ export const sw: Words = {
   language: { label: 'Lugha' },
   nav: { skip: 'Ruka hadi kwenye maudhui', home: 'Mavuno, mwanzo', signIn: 'Ingia', account: 'Akaunti', rules: 'Kanuni', products: 'Mazao' },
   demo: 'Hili ni onyesho tu. Watu na mashamba yote ni ya kubuniwa, hakuna SMS halisi inayotumwa, na hakuna pesa inayohama.',
+  copyright: '© {{year}} Mavuno',
   home: {
     title: 'Uza mavuno yako kabla hayajawa tayari.',
     lead: 'Wakulima hutangaza watakachovuna na lini. Wanunuzi huagiza mapema, ili chakula kidogo kipotee.',
