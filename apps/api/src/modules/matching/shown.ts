@@ -4,7 +4,7 @@ import type { Db } from '../../lib/db.ts';
 import { Refusal } from '../../lib/errors.ts';
 import { allProducts, findProduct } from '../catalogue/index.ts';
 import { photosOf, readPhoto, type PhotoStore } from '../listings/index.ts';
-import { describeWards, wardCentre } from '../places/index.ts';
+import { describeWards, wardCentre, wardCentres } from '../places/index.ts';
 import { searchable } from './view.ts';
 
 /** Listings with everything a buyer sees, by ID. One that closed a moment ago is left out. */
@@ -12,16 +12,18 @@ export async function readShown(db: Db, ids: string[]): Promise<Map<string, Publ
   const rows = await db.select().from(searchable).where(inArray(searchable.id, ids));
   const photos = await photosOf(db, ids);
   const places = await describeWards(db, rows.map((row) => row.wardId));
+  const centres = await wardCentres(db, rows.map((row) => row.wardId));
   const products = new Map((await allProducts(db)).map((product) => [product.id, product]));
   return new Map(
     rows.map((row) => {
       const product = products.get(row.productId);
       const unit = product?.units.find((one) => one.id === row.unitId);
       const place = places.get(row.wardId);
+      const wardCentre = centres.get(row.wardId);
       // Foreign keys make sure of these.
-      if (!product || !unit || !place) throw new Error('A listing without its product, unit or ward');
+      if (!product || !unit || !place || !wardCentre) throw new Error('A listing without its product, unit or ward');
       const variety = product.varieties.find((one) => one.id === row.varietyId) ?? null;
-      return [row.id, { ...row, names: { product, variety, unit }, place, photoIds: photos.get(row.id) ?? [] }];
+      return [row.id, { ...row, names: { product, variety, unit }, place, wardCentre, photoIds: photos.get(row.id) ?? [] }];
     }),
   );
 }

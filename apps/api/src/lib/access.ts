@@ -24,6 +24,7 @@ declare module 'fastify' {
 
 /** The only routes open to people who have not signed in. */
 const PUBLIC_ROUTES = new Set([
+  'GET /api/harvest-map',
   'GET /api/health',
   'GET /api/openapi.json',
   'GET /api/listings/:id',

@@ -23,12 +23,28 @@ export async function describeWards(db: Db, wardIds: number[]): Promise<Map<numb
   return new Map(places.map((place) => [place.wardId, place]));
 }
 
-/** The middle of a ward, which is public. */
-export async function wardCentre(db: Db, wardId: number): Promise<Point | undefined> {
-  const { rows } = await db.execute<{ latitude: number; longitude: number }>(sql`
-    SELECT ST_Y(centre::geometry) AS latitude, ST_X(centre::geometry) AS longitude
-    FROM wards WHERE id = ${wardId}`);
-  return rows[0];
+/** The middle of each ward, which is public. */
+export async function wardCentres(db: Db, wardIds: number[]): Promise<Map<number, Point>> {
+  const { rows } = await db.execute<{ id: number; latitude: number; longitude: number }>(sql`
+    SELECT id, ST_Y(centre::geometry) AS latitude, ST_X(centre::geometry) AS longitude
+    FROM wards WHERE ${inArray(wards.id, wardIds)}`);
+  return new Map(rows.map(({ id, latitude, longitude }) => [id, { latitude, longitude }]));
+}
+
+export const wardCentre = async (db: Db, wardId: number): Promise<Point | undefined> =>
+  (await wardCentres(db, [wardId])).get(wardId);
+
+/** The name of each county, and the middle of its wards: near enough for a map of the country. */
+export async function countyCentres(db: Db, countyIds: number[]): Promise<Map<number, { name: string } & Point>> {
+  const { rows } = await db.execute<{ id: number; name: string; latitude: number; longitude: number }>(sql`
+    SELECT counties.id, counties.name, ST_Y(ST_Centroid(ST_Collect(wards.centre::geometry))) AS latitude,
+           ST_X(ST_Centroid(ST_Collect(wards.centre::geometry))) AS longitude
+    FROM counties
+    JOIN constituencies ON constituencies.county_id = counties.id
+    JOIN wards ON wards.constituency_id = constituencies.id
+    WHERE ${inArray(counties.id, countyIds)}
+    GROUP BY counties.id, counties.name`);
+  return new Map(rows.map(({ id, ...place }) => [id, place]));
 }
 
 export async function describeWard(db: Db, wardId: number): Promise<WardPlace> {

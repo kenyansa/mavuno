@@ -1,8 +1,9 @@
-import { listingPageSchema, searchResultSchema, searchSchema, searchWardSchema } from '@mavuno/shared';
+import { harvestMapQuerySchema, harvestMapSchema, listingPageSchema, searchResultSchema, searchSchema, searchWardSchema } from '@mavuno/shared';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import type { Db } from '../../lib/db.ts';
 import type { PhotoStore } from '../listings/index.ts';
+import { harvestMap } from './harvest-map.ts';
 import { search } from './search.ts';
 import { listingPage, shownPhoto } from './shown.ts';
 
@@ -14,6 +15,16 @@ export const matchingRoutes: FastifyPluginAsyncZod<{ db: Db; photos: PhotoStore 
     '/search',
     { config: { access: 'public', noticesUser: true }, schema: { querystring: searchSchema, response: { 200: searchResultSchema } } },
     (request) => search(db, request.query, request.user?.id ?? null),
+  );
+
+  app.get(
+    '/harvest-map',
+    { config: { access: 'public' }, schema: { querystring: harvestMapQuerySchema, response: { 200: harvestMapSchema } } },
+    async (request, reply) => {
+      // It adds up many listings, and changes slowly.
+      reply.header('cache-control', 'public, max-age=300');
+      return harvestMap(db, request.query.productId);
+    },
   );
 
   app.get(

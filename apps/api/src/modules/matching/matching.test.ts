@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { addDays, todayInKenya, type ListingPage, type Match, type Product, type SearchResult } from '@mavuno/shared';
+import { addDays, mondayOf, todayInKenya, type HarvestMap, type ListingPage, type Match, type Product, type SearchResult } from '@mavuno/shared';
 import sharp from 'sharp';
 import { afterAll, beforeEach, describe, expect, test } from 'vitest';
 import { Browser, newPhone, testApp, testConfig } from '../../../test/app.ts';
@@ -191,7 +191,11 @@ describe('what stays private', () => {
     const before = await visitor.call('GET', `/search?productId=${productOf('maize-dry').id}&wardId=${WARDS.nairobi}`);
     const page = await visitor.call('GET', `/listings/${id}?wardId=${WARDS.nairobi}`);
     const sent = JSON.stringify([before.body, page.body]);
-    for (const secret of [farmId, farmerId, 'Mkulima', '+254', 'pin', 'latitude', 'longitude']) expect(sent).not.toContain(secret);
+    for (const secret of [farmId, farmerId, 'Mkulima', '+254', '"pin"']) expect(sent).not.toContain(secret);
+    // The only point is the middle of the ward, which is public. The pin is 7 km from it.
+    const { body: centre } = await visitor.call('GET', `/places/wards/${WARDS.tulimani}/centre`);
+    expect((page.body as ListingPage).wardCentre).toEqual(centre);
+    expect(sent.match(/latitude/g)).toHaveLength(2);
 
     // The pin moves to the other side of the country, and nothing a buyer gets may change.
     await owner.query(`UPDATE farms SET pin = ST_MakePoint(34.1, 0.5)::geography WHERE id = $1`, [farmId]);
@@ -292,5 +296,48 @@ describe('combining farmers', () => {
     const { group } = await find('maize-dry', need(100));
     expect(group).toMatchObject({ enough: false, quantity: 80 });
     expect(group?.parts).toHaveLength(8);
+  });
+});
+
+describe('the harvest map', () => {
+  const productId = productOf('mangoes').id;
+  const mangoes = (change: Partial<Harvest> = {}): Harvest => ({
+    product: 'mangoes', variety: 'Apple', unit: 'crate', grams: 20_000, wardId: WARDS.tulimani, quantity: 100, priceCents: 100_000, ...change,
+  });
+  const map = async () => (await visitor.call('GET', `/harvest-map?productId=${productId}`)).body as HarvestMap;
+  /** Days from today to the Wednesday of a later week. */
+  const inWeek = (week: number) => {
+    const wednesday = addDays(mondayOf(todayInKenya()), week * 7 + 2);
+    return (Date.parse(wednesday) - Date.parse(todayInKenya())) / 86_400_000;
+  };
+
+  test('adds up a county in the week its harvests begin', async () => {
+    const from = inWeek(2);
+    // Two wards of one county.
+    for (const wardId of [WARDS.tulimani, WARDS.tulimani, WARDS.mbooni, WARDS.mbooni, WARDS.mbooni]) {
+      await add(mangoes({ wardId, from, lastPickup: from + 10 }));
+    }
+    const { weeks } = await map();
+    expect(weeks).toHaveLength(8);
+    expect(weeks[0]?.from).toBe(mondayOf(todayInKenya()));
+    // 80 crates of 20 kg from each of five.
+    expect(weeks[2]?.counties).toMatchObject([{ name: 'Makueni', farmers: 5, kg: 8000 }]);
+    expect(weeks.filter((week) => week.counties.length)).toHaveLength(1);
+  });
+
+  test('hides what rests on fewer than five farmers', async () => {
+    const from = inWeek(1);
+    const { farmerId } = await add(mangoes({ from, lastPickup: from + 10 }));
+    for (let count = 0; count < 3; count++) await add(mangoes({ from, lastPickup: from + 10 }));
+    // Many harvests of one farmer still make one farmer.
+    for (let count = 0; count < 3; count++) await add(mangoes({ from, lastPickup: from + 10, farmerId }));
+    expect(JSON.stringify(await map())).not.toContain('Makueni');
+    await add(mangoes({ from, lastPickup: from + 10 }));
+    expect((await map()).weeks[1]?.counties).toMatchObject([{ farmers: 5 }]);
+  });
+
+  test('counts what was harvested before and is still there as this week', async () => {
+    for (let count = 0; count < 5; count++) await add(mangoes({ from: -10, lastPickup: 10, confirmed: true }));
+    expect((await map()).weeks[0]?.counties).toMatchObject([{ name: 'Makueni', farmers: 5, kg: 10_000 }]);
   });
 });
