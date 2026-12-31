@@ -1,6 +1,6 @@
 export const en = {
   language: { label: 'Language' },
-  nav: { skip: 'Skip to the content', home: 'Mavuno, home', signIn: 'Sign in', account: 'My account', rules: 'Rules', products: 'Products' },
+  nav: { skip: 'Skip to the content', home: 'Mavuno, home', signIn: 'Sign in', account: 'Account', rules: 'Rules', products: 'Products' },
   demo: 'This is a demo. All people and farms are made up, no real SMS is sent, and no money moves.',
   home: {
     title: 'Sell your harvest before it is ready.',

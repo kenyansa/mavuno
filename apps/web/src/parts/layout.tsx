@@ -15,12 +15,12 @@ export function Layout() {
         {t('nav.skip')}
       </a>
       <header className="on-dark bg-leaf text-white">
-        <div className="mx-auto flex max-w-5xl items-center gap-x-4 px-4 py-2 sm:gap-x-6">
-          <Link to="/" aria-label={t('nav.home')} className="mr-auto inline-flex min-h-11 items-center">
-            <img src="/logo-on-dark.svg" alt="" width="149" height="36" className="h-9 w-auto" />
+        <div className="mx-auto flex max-w-5xl items-center gap-x-2 px-4 py-2 sm:gap-x-6">
+          <Link to="/" aria-label={t('nav.home')} className="mr-auto inline-flex min-h-11 shrink-0 items-center">
+            <img src="/logo-on-dark.svg" alt="" width="149" height="36" className="h-6 w-auto max-w-none min-[22rem]:h-7 sm:h-9" />
           </Link>
           <LanguageSwitch />
-          <Link to={me ? '/account' : '/sign-in'} className={link}>
+          <Link to={me ? '/account' : '/sign-in'} className={`${link} whitespace-nowrap`}>
             {me ? t('nav.account') : t('nav.signIn')}
           </Link>
         </div>
