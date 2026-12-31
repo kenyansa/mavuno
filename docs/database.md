@@ -731,10 +731,12 @@ Money from a buyer: deposit and booking fee together.
 | `phone` | text | The number that pays |
 | `amount_cents` | bigint | More than 0, whole shillings |
 | `status` | text | `created`, `pending`, `succeeded`, `failed`. A timeout stays `pending` |
-| `checked_at` | timestamptz? | Last status query |
+| `check_at` | timestamptz | When to send it, or to ask M-Pesa what became of it |
+| `checks` | integer | How often that was. The wait grows each time |
 
 - **Unique:** `order_id` for `created` and `pending` rows: only one payment prompt at a time.
-- **Indexes:** `order_id`; `checked_at` for `pending` rows, for the job that asks M-Pesa again.
+- A `CHECK` allows `succeeded` only with a receipt, and a receipt only with `succeeded`.
+- **Indexes:** `order_id`; `check_at` for unfinished rows, for the job that talks to M-Pesa.
 - An order may have two `succeeded` rows if a late payment arrives. The extra one is refunded.
 
 ### `payouts`
@@ -749,7 +751,7 @@ Deposits released to farmers.
 | `amount_cents` | bigint | More than 0, whole shillings |
 | `our_reference`, `provider_reference`, `mpesa_receipt` | text | Each **UK**, as in `payments` |
 | `status` | text | `queued`, `pending`, `succeeded`, `failed` |
-| `not_before` | timestamptz? | Pause after a phone change |
+| `check_at`, `checks` | | As in `payments`. `check_at` starts later after a phone change, so the payout waits |
 
 - **Unique:** `lot_id` for rows that are not `failed`: a lot is never paid out twice. `lots` gains a unique key on (`id`, `farmer_id`) for the foreign key.
 - **Indexes:** (`farmer_id`, `created_at`) for "earnings"; `status` for `queued` and `pending` rows, for the job.
@@ -764,6 +766,8 @@ Money back to a buyer.
 | `lot_id` | uuid? | **FK** → `lots`; empty when a whole late payment goes back |
 | `reason` | text | `farmer_cancelled`, `buyer_cancelled`, `smaller_harvest`, `dispute`, `late_payment` |
 | `amount_cents` | bigint | More than 0, whole shillings |
+| `phone` | text | The number that paid |
+| `retry_of` | uuid? | **FK** → `refunds`, **UK**: the failed refund that this one tries again, once at most |
 | `requested_by`, `approved_by` | uuid? | **FK** → `users`. Empty when the system does it by rule |
 | `our_reference`, `provider_reference`, `mpesa_receipt` | text | Each **UK**, as in `payments` |
 | `status` | text | `waiting_for_approval`, `queued`, `pending`, `succeeded`, `failed` |
@@ -1164,7 +1168,7 @@ WHERE orders.reference = 'MV-7K3Q9';
 
 ## 11. Which phase creates what
 
-Built so far: everything in phases 0 to 2, and from phase 3 `orders` and `lots`.
+Built so far: everything in phases 0 to 2, and from phase 3 the tables for orders and money. Payouts are not used yet.
 
 | Phase | Tables |
 |---|---|
@@ -1593,6 +1597,44 @@ WHERE id = '...' AND quantity_held + quantity_booked + 6 <= quantity_bookable;
 
 A test does this with 50 farmers' answers for 10 sacks. Exactly 10 succeed.
 
+**32. Every shilling is in two places.** The ledger never says "the balance is now 500". It says where money came from and where it went, so the lines of each entry add up to zero. What an account holds is a sum:
+
+```sql
+SELECT account, sum(amount_cents) / 100 AS shillings, count(*) AS lines
+FROM ledger_lines GROUP BY account ORDER BY account;
+
+SELECT sum(amount_cents) FROM ledger_lines;  -- always 0, or empty while there are no lines
+```
+
+A minus in `deposits_held` is no mistake: it is money that we hold but that belongs to someone else.
+
+Now try to cheat:
+
+```sql
+BEGIN;
+INSERT INTO ledger_entries (event_key, description) VALUES ('test', 'One line only');
+INSERT INTO ledger_lines (entry_id, line_no, account, amount_cents)
+SELECT id, 1, 'mpesa', 100 FROM ledger_entries WHERE event_key = 'test';
+COMMIT;
+```
+
+Both `INSERT`s work, and the `COMMIT` fails. A `CHECK` sees one row, but "adds up to zero" is about many, so a trigger does it. It is **deferred**: it waits for the end of the transaction, because after the first line no entry balances yet.
+
+**33. Unique, but only sometimes.** An order may have many payments, because the first ones can fail. It may have only one that is still going on. A **partial unique index** says exactly that:
+
+```sql
+SELECT indexname, indexdef FROM pg_indexes
+WHERE indexname IN ('payments_one_open', 'payouts_one_for_each_lot');
+```
+
+The part after `WHERE` decides which rows count. A payment that failed is not in the index, so it is in nobody's way.
+
+**34. The same news twice.** M-Pesa may tell us about a payment twice, or an hour late. Three things in the tables make that harmless, and each would be enough by itself:
+
+- `UPDATE payments SET status = 'succeeded' ... WHERE status = 'pending'` changes a row only the first time.
+- `mpesa_receipt` is unique, so one receipt cannot pay for two orders.
+- `event_key` is unique, so the ledger refuses to write down the same event again.
+
 ### Check yourself
 
 1. Why is `wards.constituency_id` not unique, while `staff_authenticators.user_id` is?
@@ -1605,6 +1647,7 @@ A test does this with 50 farmers' answers for 10 sacks. Exactly 10 succeed.
 8. You add a column to `listings`. Can buyers see it in `searchable_listings`?
 9. "Only maize" and "only counties with more than 10 tonnes": which goes in `WHERE`, and which in `HAVING`?
 10. Why does `orders` have no column for its total?
+11. A ledger entry has a wrong amount. May you `UPDATE` it?
 
 <details>
 <summary>Answers</summary>
@@ -1619,5 +1662,6 @@ A test does this with 50 farmers' answers for 10 sacks. Exactly 10 succeed.
 8. No. A view gives only the columns it names, so a new private column stays private until someone adds it on purpose.
 9. "Only maize" is about one listing: `WHERE`. The tonnes are known only once a county is added up: `HAVING`.
 10. It can be worked out from the lots. If it were stored too, the two could disagree, and nobody would know which was right.
+11. No, and the application's user is not even allowed to. Add a new entry that undoes the difference, with `corrects_entry_id` pointing at the wrong one. Then everyone can see both what happened and that it was put right.
 
 </details>

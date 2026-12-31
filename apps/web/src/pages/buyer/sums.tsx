@@ -1,14 +1,21 @@
 import { formatCents } from '@mavuno/shared';
 import { useTranslation } from 'react-i18next';
 
+interface SumsProps {
+  valueCents: number;
+  depositCents: number;
+  feeCents: number;
+  isPaid?: boolean;
+}
+
 /** What an order costs: on Mavuno, and at the farm. */
-export function Sums({ valueCents, depositCents, feeCents }: { valueCents: number; depositCents: number; feeCents: number }) {
+export function Sums({ valueCents, depositCents, feeCents, isPaid = false }: SumsProps) {
   const { t } = useTranslation();
   const rows = [
     [t('order.produce'), valueCents, false],
     [t('order.deposit'), depositCents, false],
     [t('order.fee'), feeCents, false],
-    [t('order.now'), depositCents + feeCents, true],
+    [t(isPaid ? 'order.paid' : 'order.now'), depositCents + feeCents, true],
     [t('order.balance'), Math.max(0, valueCents - depositCents), true],
   ] as const;
   return (

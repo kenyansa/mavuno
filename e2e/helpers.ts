@@ -8,6 +8,7 @@ import { stepAt, totpCode } from '../apps/api/src/lib/totp.ts';
 
 const inVar = (name: string) => fileURLToPath(new URL(`../var/${name}`, import.meta.url));
 export const SMS_FILE = inVar('e2e-sms.jsonl');
+export const MPESA_FILE = inVar('e2e-mpesa.jsonl');
 /** How to reach the test app's database. Written by server.ts. */
 export const ENV_FILE = inVar('e2e-env.json');
 

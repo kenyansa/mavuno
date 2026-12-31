@@ -5,11 +5,12 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { startPostgres } from '../apps/api/test/postgres.ts';
-import { ENV_FILE, SMS_FILE } from './helpers.ts';
+import { ENV_FILE, MPESA_FILE, SMS_FILE } from './helpers.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 mkdirSync(`${root}var`, { recursive: true });
 rmSync(SMS_FILE, { force: true });
+rmSync(MPESA_FILE, { force: true });
 const photos = `${root}var/e2e-photos`;
 rmSync(photos, { recursive: true, force: true });
 
@@ -28,6 +29,7 @@ const env = {
   SECRET_KEY: Buffer.alloc(32, 7).toString('base64'),
   WEB_ORIGIN: 'http://localhost:5190',
   FAKE_SMS_FILE: SMS_FILE,
+  FAKE_MPESA_FILE: MPESA_FILE,
   PHOTO_FOLDER: photos,
   PORT: '4210',
   WEB_PORT: '5190',

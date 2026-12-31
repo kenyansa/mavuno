@@ -7,12 +7,19 @@ export interface Keys {
   data: Buffer;
   /** Signs the proof that someone has just entered a correct SMS code. */
   passes: Buffer;
+  /** Makes the codes that buyers give to farmers. */
+  handover: Buffer;
+  /** Makes the secret part of the address that M-Pesa calls. */
+  callbacks: Buffer;
 }
 
 /** One secret to look after, but a separate key for each job. */
 export function deriveKeys(secret: string): Keys {
   const derive = (use: string) => Buffer.from(hkdfSync('sha256', Buffer.from(secret, 'base64'), '', `mavuno ${use}`, 32));
-  return { codes: derive('codes'), data: derive('data'), passes: derive('passes') };
+  return {
+    codes: derive('codes'), data: derive('data'), passes: derive('passes'),
+    handover: derive('handover'), callbacks: derive('callbacks'),
+  };
 }
 
 export const sha256 = (text: string): Buffer => createHash('sha256').update(text).digest();

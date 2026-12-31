@@ -24,6 +24,7 @@ x-api: &api
     # Caddy, on Docker's private network. Nothing else can reach the API.
     TRUST_PROXY: uniquelocal
     FAKE_SMS_FILE: /data/sms.jsonl
+    FAKE_MPESA_FILE: /data/mpesa.jsonl
     PHOTO_FOLDER: /photos
 
 services:

@@ -36,6 +36,7 @@ export const ERROR_CODES = [
   'too_many_unpaid',
   'order_too_large',
   'lot_changed',
+  'payment_open',
   'pickup_promised',
   'authenticator_wrong',
   'authenticator_expired',
