@@ -1,9 +1,10 @@
-import { placeSchema, pointSchema } from '@mavuno/shared';
-import { eq, sql } from 'drizzle-orm';
+import { placeSchema, pointSchema, wardPlaceSchema } from '@mavuno/shared';
+import { eq } from 'drizzle-orm';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import type { Db } from '../../lib/db.ts';
 import { Refusal } from '../../lib/errors.ts';
+import { describeWards, wardCentre } from './describe.ts';
 import { constituencies, counties, wards } from './tables.ts';
 
 const params = z.object({ id: z.coerce.number().int().min(1).max(32_767) });
@@ -35,11 +36,15 @@ export const placesRoutes: FastifyPluginAsyncZod<{ db: Db }> = async (app, { db 
       .orderBy(wards.name),
   );
 
+  app.get('/wards/:id', { config: { access: 'public' }, schema: { params, response: { 200: wardPlaceSchema } } }, async (request) => {
+    const place = (await describeWards(db, [request.params.id])).get(request.params.id);
+    if (!place) throw new Refusal(404, 'not_found');
+    return place;
+  });
+
   app.get('/wards/:id/centre', { config: { access: 'public' }, schema: { params, response: { 200: pointSchema } } }, async (request) => {
-    const { rows } = await db.execute<{ latitude: number; longitude: number }>(sql`
-      SELECT ST_Y(centre::geometry) AS latitude, ST_X(centre::geometry) AS longitude
-      FROM wards WHERE id = ${request.params.id}`);
-    if (!rows[0]) throw new Refusal(404, 'not_found');
-    return rows[0];
+    const centre = await wardCentre(db, request.params.id);
+    if (!centre) throw new Refusal(404, 'not_found');
+    return centre;
   });
 };

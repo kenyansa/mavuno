@@ -5,7 +5,9 @@ import { brokenConstraint, Refusal } from '../../lib/errors.ts';
 import { readSettings } from '../admin/index.ts';
 import { audit } from '../audit/index.ts';
 import { allProducts, findProduct } from '../catalogue/index.ts';
-import { listingPhotos, listings, type ListingRow } from './tables.ts';
+import { lockListing } from './lock.ts';
+import { photosOf } from './photos.ts';
+import { listings, type ListingRow } from './tables.ts';
 
 function namesFor(row: ListingRow, product: Product | undefined): MyListing['names'] {
   const unit = product?.units.find((one) => one.id === row.unitId);
@@ -17,16 +19,11 @@ function namesFor(row: ListingRow, product: Product | undefined): MyListing['nam
 async function readListings(db: Db, which: SQL | undefined): Promise<MyListing[]> {
   const { harvest_confirm_days_before: days } = await readSettings(db, 'harvest_confirm_days_before');
   const rows = await db.select().from(listings).where(which).orderBy(desc(listings.id)).limit(200);
-  const ids = rows.map((row) => row.id);
-  const photos = await db
-    .select({ id: listingPhotos.id, listingId: listingPhotos.listingId })
-    .from(listingPhotos)
-    .where(inArray(listingPhotos.listingId, ids))
-    .orderBy(listingPhotos.position);
+  const photos = await photosOf(db, rows.map((row) => row.id));
   const products = new Map((await allProducts(db)).map((product) => [product.id, product]));
   return rows.map((row) => ({
     ...row,
-    photoIds: photos.filter((photo) => photo.listingId === row.id).map((photo) => photo.id),
+    photoIds: photos.get(row.id) ?? [],
     names: namesFor(row, products.get(row.productId)),
     harvestConfirmed: row.harvestConfirmedAt !== null,
     confirmFrom: addDays(row.harvestFrom, -days),
@@ -38,17 +35,6 @@ export const myListings = (db: Db, farmerId: string): Promise<MyListing[]> =>
 
 export async function myListing(db: Db, farmerId: string, id: string): Promise<MyListing> {
   const [listing] = await readListings(db, and(eq(listings.id, id), eq(listings.farmerId, farmerId)));
-  if (!listing) throw new Refusal(404, 'not_found');
-  return listing;
-}
-
-/** Reads a farmer's own listing, and keeps everyone else from changing it until this transaction ends. */
-export async function lockListing(tx: Db, farmerId: string, id: string): Promise<ListingRow> {
-  const [listing] = await tx
-    .select()
-    .from(listings)
-    .where(and(eq(listings.id, id), eq(listings.farmerId, farmerId)))
-    .for('update');
   if (!listing) throw new Refusal(404, 'not_found');
   return listing;
 }

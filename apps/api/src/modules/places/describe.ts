@@ -1,5 +1,5 @@
-import type { WardPlace } from '@mavuno/shared';
-import { eq } from 'drizzle-orm';
+import type { Point, WardPlace } from '@mavuno/shared';
+import { eq, inArray, sql } from 'drizzle-orm';
 import type { Db } from '../../lib/db.ts';
 import { constituencies, counties, wards } from './tables.ts';
 
@@ -12,13 +12,27 @@ export const wardPlace = {
   ward: wards.name,
 };
 
-export async function describeWard(db: Db, wardId: number): Promise<WardPlace> {
-  const [place] = await db
+/** Several at once, by the ID of the ward. */
+export async function describeWards(db: Db, wardIds: number[]): Promise<Map<number, WardPlace>> {
+  const places = await db
     .select(wardPlace)
     .from(wards)
     .innerJoin(constituencies, eq(constituencies.id, wards.constituencyId))
     .innerJoin(counties, eq(counties.id, constituencies.countyId))
-    .where(eq(wards.id, wardId));
+    .where(inArray(wards.id, wardIds));
+  return new Map(places.map((place) => [place.wardId, place]));
+}
+
+/** The middle of a ward, which is public. */
+export async function wardCentre(db: Db, wardId: number): Promise<Point | undefined> {
+  const { rows } = await db.execute<{ latitude: number; longitude: number }>(sql`
+    SELECT ST_Y(centre::geometry) AS latitude, ST_X(centre::geometry) AS longitude
+    FROM wards WHERE id = ${wardId}`);
+  return rows[0];
+}
+
+export async function describeWard(db: Db, wardId: number): Promise<WardPlace> {
+  const place = (await describeWards(db, [wardId])).get(wardId);
   if (!place) throw new Error(`There is no ward ${wardId}.`);
   return place;
 }

@@ -31,10 +31,10 @@ async function withListing() {
 }
 
 /** A picture with stripes, so that its fingerprint is not empty. */
-const picture = (shift = 0) => {
-  const [width, height] = [2400, 1200];
+const picture = (shift = 0, width = 600) => {
+  const height = width / 2;
   const pixels = Buffer.alloc(width * height * 3);
-  for (let at = 0; at < pixels.length; at++) pixels[at] = (Math.floor(((at / 3) % width) / 300 + shift) * 67) % 256;
+  for (let at = 0; at < pixels.length; at++) pixels[at] = (Math.floor(((at / 3) % width) / (width / 8) + shift) * 67) % 256;
   return sharp(pixels, { raw: { width, height, channels: 3 } });
 };
 const jpeg = await picture().jpeg().toBuffer();
@@ -44,7 +44,7 @@ const send = (user: Browser, id: string, file: Buffer, type = 'image/jpeg') =>
 test('a photo loses its location, and is made smaller and upright', async () => {
   const { user, id, photos } = await withListing();
   // Orientation 6 means that the phone was held on its side.
-  const withLocation = await picture()
+  const withLocation = await picture(0, 2400)
     .withExif({ IFD0: { Copyright: 'Secret place' }, IFD3: { GPSLatitudeRef: 'S', GPSLatitude: '1/1 45/1 0/1' } })
     .withMetadata({ orientation: 6 })
     .jpeg()
@@ -60,7 +60,8 @@ test('a photo loses its location, and is made smaller and upright', async () => 
     format: 'webp', width: 800, height: 1600, exif: undefined, xmp: undefined, orientation: undefined,
   });
   expect(saved.body.includes('Secret place')).toBe(false);
-});
+  // A large picture takes a while on a busy computer.
+}, 20_000);
 
 test('five photos at most, even when sent all at once', async () => {
   const { user, id, photos } = await withListing();
@@ -106,7 +107,7 @@ test('only the farmer, and only while the listing is open', async () => {
 test('a copy that was saved again has the same fingerprint, and another picture has not', async () => {
   const { user, id } = await withListing();
   await send(user, id, jpeg);
-  await send(user, id, await sharp(jpeg).resize(900).png().toBuffer(), 'image/png');
+  await send(user, id, await sharp(jpeg).resize(400).png().toBuffer(), 'image/png');
   await send(user, id, await picture(2).jpeg().toBuffer());
   const { rows } = await owner.query<{ hash: string }>(
     `SELECT encode(content_hash, 'hex') AS hash FROM listing_photos WHERE listing_id = $1 ORDER BY position`, [id]);

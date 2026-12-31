@@ -15,7 +15,7 @@ const id = z.number().int().min(1).max(2_147_483_647);
 export const answersSchema = z.record(z.string(), z.union([z.string().max(100), z.number()]));
 export type Answers = z.infer<typeof answersSchema>;
 
-const dates = { harvestFrom: daySchema, harvestTo: daySchema, lastPickupDate: daySchema };
+export const listingDates = { harvestFrom: daySchema, harvestTo: daySchema, lastPickupDate: daySchema };
 /** The order of the dates. Whether they are too old or too far away depends on the day and the settings. */
 function checkDates(value: { harvestFrom: string; harvestTo: string; lastPickupDate: string }, context: z.RefinementCtx): void {
   if (value.harvestTo < value.harvestFrom) context.addIssue({ code: 'custom', path: ['harvestTo'] });
@@ -33,7 +33,7 @@ export const saveListingSchema = z
     unitGrams: z.number().int().min(1).max(1_000_000).nullable(),
     pricePerUnitCents: z.number().int().min(1).max(1_000_000_000),
     quantity,
-    ...dates,
+    ...listingDates,
     answers: answersSchema,
     notes: optionalPublicText(300),
   })
@@ -43,10 +43,10 @@ export type SaveListing = z.output<typeof saveListingSchema>;
 /** F1 and F7: the produce is the farmer's to sell, and safe. */
 export const publishSchema = z.object({ declared: z.literal(true) });
 
-export const confirmHarvestSchema = z.object({ quantity, ...dates }).superRefine(checkDates);
+export const confirmHarvestSchema = z.object({ quantity, ...listingDates }).superRefine(checkDates);
 export type ConfirmHarvest = z.output<typeof confirmHarvestSchema>;
 
-const namesSchema = z.object({ nameEn: z.string(), nameSw: z.string() });
+export const namesSchema = z.object({ nameEn: z.string(), nameSw: z.string() });
 
 /** A listing as its own farmer sees it. */
 export const myListingSchema = z.object({
@@ -65,7 +65,7 @@ export const myListingSchema = z.object({
   quantityBookable: z.number().int(),
   quantityHeld: z.number().int(),
   quantityBooked: z.number().int(),
-  ...dates,
+  ...listingDates,
   harvestConfirmed: z.boolean(),
   /** The first day on which the harvest can be confirmed. */
   confirmFrom: daySchema,
@@ -75,6 +75,10 @@ export const myListingSchema = z.object({
   photoIds: z.array(z.uuid()),
 });
 export type MyListing = z.infer<typeof myListingSchema>;
+
+/** After the first day of harvest, buyers no longer see a listing that its farmer has not confirmed. */
+export const isWaitingToBeConfirmed = (listing: Pick<MyListing, 'harvestConfirmed' | 'harvestFrom'>, today: string): boolean =>
+  !listing.harvestConfirmed && listing.harvestFrom < today;
 
 /** Which answers are missing, wrong, or belong to no question. */
 export function wrongAnswers(questions: readonly Question[], answers: Answers): string[] {
