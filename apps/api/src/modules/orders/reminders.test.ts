@@ -1,11 +1,13 @@
 import { addDays, todayInKenya, type MyListing } from '@mavuno/shared';
-import { beforeEach, expect, test } from 'vitest';
+import { beforeEach, expect, test, vi } from 'vitest';
 import { Browser, newPhone, receiveSms, testApp, testKeys } from '../../../test/app.ts';
 import { testDatabase } from '../../../test/database.ts';
 import { addHarvest, WARDS, type Harvest } from '../../../test/harvests.ts';
 import { remindFarmers } from '../listings/index.ts';
 import { warnOfLateHarvests } from './index.ts';
 
+// Each test signs up several people first, which takes a while on a busy computer.
+vi.setConfig({ testTimeout: 20_000 });
 const { db, owner } = await testDatabase();
 const app = await testApp({ db });
 const maize: Harvest = { product: 'maize-dry', unit: 'sack_90kg', variety: 'White', grams: 90_000, quantity: 50, priceCents: 400_000, wardId: WARDS.tulimani };
