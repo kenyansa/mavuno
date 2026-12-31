@@ -12,11 +12,13 @@ export interface SignedInUser extends Omit<Me, 'place'> {
 
 declare module 'fastify' {
   interface FastifyRequest {
-    /** Set on every route that is not public. */
+    /** Set on every route that is not public, and on public ones that ask for it when someone is signed in. */
     user: SignedInUser | null;
   }
   interface FastifyContextConfig {
     access?: Access;
+    /** On a public route: also find out who is asking, if they are signed in. */
+    noticesUser?: boolean;
   }
 }
 
@@ -24,10 +26,14 @@ declare module 'fastify' {
 const PUBLIC_ROUTES = new Set([
   'GET /api/health',
   'GET /api/openapi.json',
+  'GET /api/listings/:id',
+  'GET /api/listings/:id/photos/:photoId',
   'GET /api/products',
+  'GET /api/search',
   'GET /api/places/counties',
   'GET /api/places/counties/:id/constituencies',
   'GET /api/places/constituencies/:id/wards',
+  'GET /api/places/wards/:id',
   'GET /api/places/wards/:id/centre',
   'POST /api/auth/codes',
   'POST /api/auth/sign-in',

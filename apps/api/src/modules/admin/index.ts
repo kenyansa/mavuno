@@ -4,6 +4,8 @@ import type { Db } from '../../lib/db.ts';
 import { settings } from './tables.ts';
 
 const count = z.number().int().positive();
+/** How much one reason counts, next to the others. 0 leaves it out. */
+const weight = z.number().int().nonnegative();
 
 /** Every setting and what it may be. The starting values are in the migrations. */
 const schemas = {
@@ -23,6 +25,12 @@ const schemas = {
   listing_max_days_ahead: count,
   unconfirmed_bookable_percent: count.max(100),
   harvest_confirm_days_before: count,
+  match_weight_distance: weight,
+  match_weight_price: weight,
+  match_weight_reliability: weight,
+  match_weight_quantity: weight,
+  match_far_km: count,
+  search_results: count.max(200),
 };
 
 type Settings = { [Key in keyof typeof schemas]: z.infer<(typeof schemas)[Key]> };

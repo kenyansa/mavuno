@@ -9,11 +9,15 @@ export const SESSION_COOKIE = 'mavuno_session';
 export function checkAccess(app: FastifyInstance, db: Db): void {
   app.decorateRequest('user', null);
   app.addHook('onRequest', async (request) => {
-    const access = request.routeOptions.config.access;
+    const { access, noticesUser } = request.routeOptions.config;
     // No rule means no such route: every real one has a rule, or the API would not have started.
-    if (!access || access === 'public') return;
+    if (!access || (access === 'public' && !noticesUser)) return;
     const token = request.cookies[SESSION_COOKIE];
     const user = token ? await findSession(db, token) : null;
+    if (access === 'public') {
+      request.user = user;
+      return;
+    }
     if (!user) throw new Refusal(401, 'not_signed_in');
     if (access !== 'signed-in' && !user.roles.some((role) => access.includes(role))) throw new Refusal(403, 'not_allowed');
     request.user = user;

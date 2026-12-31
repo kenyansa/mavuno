@@ -8,3 +8,4 @@ export * from './money.ts';
 export * from './phone.ts';
 export * from './places.ts';
 export * from './roles.ts';
+export * from './search.ts';
