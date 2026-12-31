@@ -1,4 +1,5 @@
 import { setTimeout as wait } from 'node:timers/promises';
+import { addDays, todayInKenya } from '@mavuno/shared';
 import { PgBoss } from 'pg-boss';
 import { pino } from 'pino';
 import { readConfig } from './config.ts';
@@ -8,7 +9,7 @@ import { describeError } from './lib/log.ts';
 import { cleanUpSignIn } from './modules/accounts/index.ts';
 import { expireListings } from './modules/listings/index.ts';
 import { expireHolds, expireOffers, moneyEvents } from './modules/orders/index.ts';
-import { fakePaymentProvider, moveMoney } from './modules/payments/index.ts';
+import { compareWithMpesa, fakePaymentProvider, moveMoney } from './modules/payments/index.ts';
 import { cleanUpMessages, deliverMessages, fakeMessageProvider } from './modules/notifications/index.ts';
 
 const logger = pino({ name: 'worker' });
@@ -44,6 +45,17 @@ await boss.schedule('expire-orders', '* * * * *');
 await boss.work('expire-orders', async () => {
   const ended = (await expireOffers(db, keys)) + (await expireHolds(db, keys));
   if (ended) logger.info({ ended }, 'Orders ran out of time');
+});
+
+// The last three days each time, so that a night without power is made up for.
+await boss.createQueue('compare-with-mpesa');
+await boss.schedule('compare-with-mpesa', '30 3 * * *', null, { tz: 'Africa/Nairobi' });
+await boss.work('compare-with-mpesa', async () => {
+  for (const daysAgo of [3, 2, 1]) {
+    const day = addDays(todayInKenya(), -daysAgo);
+    const differences = await compareWithMpesa(db, mpesa, day);
+    if (differences.length) logger.error({ day, differences }, 'Our ledger and M-Pesa do not agree');
+  }
 });
 
 const stopping = new AbortController();

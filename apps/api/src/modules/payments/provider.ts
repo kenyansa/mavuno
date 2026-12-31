@@ -12,6 +12,14 @@ export type Finding =
   | { state: 'succeeded'; receipt: string; amountCents: number }
   | { state: 'failed' };
 
+/** Money that did move, as M-Pesa's own records have it. */
+export interface Moved {
+  ourReference: string;
+  receipt: string;
+  amountCents: number;
+  at: Date;
+}
+
 /** M-Pesa, or something that stands in for it. */
 export interface PaymentProvider {
   /**
@@ -21,4 +29,6 @@ export interface PaymentProvider {
   send: (transfer: Transfer) => Promise<string>;
   /** What became of it. The only thing we believe. */
   find: (transfer: Transfer & { providerReference: string | null }) => Promise<Finding>;
+  /** Everything that moved in this time, for the comparison each night. */
+  moved: (from: Date, to: Date) => Promise<Moved[]>;
 }

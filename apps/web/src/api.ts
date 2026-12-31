@@ -6,9 +6,11 @@ import {
   harvestMapSchema,
   listingPageSchema,
   meSchema,
+  moneyAttentionSchema,
   myListingSchema,
   orderSchema,
   orderTermsSchema,
+  payoutSchema,
   placeSchema,
   pointSchema,
   productSchema,
@@ -22,9 +24,12 @@ import {
   type Decision,
   type EditProduct,
   type ErrorCode,
+  type FarmerReason,
+  type Handover,
   type Language,
   type Me,
   type Order,
+  type Pickup,
   type PlaceOrder,
   type RegisterInput,
   type SaveFarm,
@@ -97,6 +102,13 @@ export const api = {
   placeOrder: (input: PlaceOrder) => call(z.object({ id: z.string() }), 'POST', '/me/orders', input),
   payOrder: (id: string) => call(z.null(), 'POST', `/me/orders/${id}/pay`),
   cancelOrder: (id: string) => call(z.null(), 'POST', `/me/orders/${id}/cancel`),
+  changePickup: (id: string, lotId: string, pickup: Pickup) => call(z.null(), 'POST', `/me/orders/${id}/lots/${lotId}/pickup`, pickup),
+  cancelLot: (id: string, lotId: string, refund: boolean) => call(z.null(), 'POST', `/me/orders/${id}/lots/${lotId}/cancel`, { refund }),
+  handOver: (id: string, input: Handover) => call(z.null(), 'POST', `/me/bookings/${id}/handover`, input),
+  reduceLot: (id: string, quantity: number) => call(z.null(), 'POST', `/me/bookings/${id}/reduce`, { quantity }),
+  cancelBooking: (id: string, reason: FarmerReason) => call(z.null(), 'POST', `/me/bookings/${id}/cancel`, { reason }),
+  retryTransfer: (kind: 'payout' | 'refund', id: string) => call(z.null(), 'POST', `/admin/${kind}s/${id}/retry`),
+  unlockLot: (id: string) => call(z.null(), 'POST', `/admin/lots/${id}/unlock`),
   answerLot: (id: string, accept: boolean) => call(z.null(), 'POST', `/me/bookings/${id}/answer`, { accept }),
   signOut: () => call(z.null(), 'POST', '/auth/sign-out'),
   saveLanguage: (language: Language) => call(z.null(), 'PUT', '/me/language', { language }),
@@ -169,6 +181,16 @@ export const orderQuery = (id: string) =>
 export const bookingsQuery = queryOptions({
   queryKey: ['bookings'],
   queryFn: () => call(z.array(bookingSchema), 'GET', '/me/bookings'),
+  ...WATCHED,
+});
+export const earningsQuery = queryOptions({
+  queryKey: ['earnings'],
+  queryFn: () => call(z.array(payoutSchema), 'GET', '/me/earnings'),
+  ...WATCHED,
+});
+export const moneyQuery = queryOptions({
+  queryKey: ['admin', 'money'],
+  queryFn: () => call(moneyAttentionSchema, 'GET', '/admin/money'),
   ...WATCHED,
 });
 /** The query is what the address of the page says, already checked. */

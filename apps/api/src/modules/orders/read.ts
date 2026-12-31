@@ -1,13 +1,14 @@
-import { orderStage, valueOf, type Booking, type Lot, type Order, type OrderTerms } from '@mavuno/shared';
-import { and, asc, desc, eq, getTableColumns, inArray } from 'drizzle-orm';
+import { orderStage, valueOf, type Booking, type Lot, type MoneyAttention, type Order, type OrderTerms, type Payout } from '@mavuno/shared';
+import { and, asc, desc, eq, getTableColumns, gte, inArray } from 'drizzle-orm';
 import type { Keys } from '../../lib/crypto.ts';
 import type { Db } from '../../lib/db.ts';
 import { Refusal } from '../../lib/errors.ts';
 import { peopleIn } from '../accounts/index.ts';
 import { readSettings } from '../admin/index.ts';
 import { describeListings } from '../listings/index.ts';
-import { latestPayments } from '../payments/index.ts';
+import { latestPayments, moneyAttention, payoutsOf } from '../payments/index.ts';
 import { farmPins, farmPlaces } from '../places/index.ts';
+import { freeUntil } from './change.ts';
 import { handoverCode } from './code.ts';
 import { lots, orders, type LotRow, type OrderRow } from './tables.ts';
 
@@ -18,7 +19,7 @@ const mayMeet = (row: LotRow, days: number): boolean =>
 
 /** Lots in words, for one of the two sides. This is the only place that gives anyone a contact or a pin. */
 async function describeLots<Row extends LotRow>(db: Db, rows: Row[], reader: 'buyer' | 'farmer'): Promise<{ row: Row; lot: Lot }[]> {
-  const { contact_days: days } = await readSettings(db, 'contact_days');
+  const { contact_days: days, free_change_hours: free } = await readSettings(db, 'contact_days', 'free_change_hours');
   const met = rows.filter((row) => mayMeet(row, days));
   const people = await peopleIn(db, met.map((row) => (reader === 'buyer' ? row.farmerId : row.buyerId)));
   const listings = await describeListings(db, rows.map((row) => row.listingId));
@@ -44,7 +45,9 @@ async function describeLots<Row extends LotRow>(db: Db, rows: Row[], reader: 'bu
       valueCents,
       depositCents: row.depositCents,
       balanceCents: Math.max(0, valueCents - row.depositCents),
+      quantityCollected: row.quantityCollected,
       pickupAt: row.pickupAt.toISOString(),
+      freeUntil: freeUntil(row, free).toISOString(),
       respondBy: row.respondBy.toISOString(),
       contact: other ? { ...other, pin: pins?.get(listing.farmId) ?? null } : null,
     };
@@ -52,8 +55,8 @@ async function describeLots<Row extends LotRow>(db: Db, rows: Row[], reader: 'bu
   });
 }
 
-/** Lots that will not go on are no part of what an order costs. */
-const GONE = new Set(['declined', 'expired', 'cancelled']);
+/** Lots that did not go on are no part of what an order costs. */
+const GONE = new Set(['declined', 'expired', 'cancelled', 'cancelled_by_buyer', 'cancelled_by_farmer', 'refunded']);
 
 async function readOrders(db: Db, keys: Keys, rows: OrderRow[]): Promise<Order[]> {
   if (!rows.length) return [];
@@ -114,4 +117,27 @@ export async function myBookings(db: Db, farmerId: string): Promise<Booking[]> {
     reference: row.reference,
     paymentDueAt: row.paymentDueAt?.toISOString() ?? null,
   }));
+}
+
+/** The deposits that went to a farmer, or are on their way. */
+export async function myEarnings(db: Db, farmerId: string): Promise<Payout[]> {
+  const paid = await payoutsOf(db, farmerId);
+  const rows = await db
+    .select({ id: lots.id, reference: orders.reference })
+    .from(lots)
+    .innerJoin(orders, eq(orders.id, lots.orderId))
+    .where(inArray(lots.id, paid.map((one) => one.lotId)));
+  const references = new Map(rows.map((row) => [row.id, row.reference]));
+  return paid.map(({ lotId, ...payout }) => ({ ...payout, reference: references.get(lotId) ?? '' }));
+}
+
+/** Everything about orders and money that needs a person. */
+export async function attention(db: Db): Promise<MoneyAttention> {
+  const { handover_tries: tries } = await readSettings(db, 'handover_tries');
+  const lockedLots = await db
+    .select({ id: lots.id, reference: orders.reference })
+    .from(lots)
+    .innerJoin(orders, eq(orders.id, lots.orderId))
+    .where(and(eq(lots.status, 'booked'), gte(lots.handoverAttempts, tries)));
+  return { ...(await moneyAttention(db)), lockedLots };
 }

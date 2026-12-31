@@ -29,12 +29,14 @@ export function Account() {
     ? [
         { to: '/admin/suggestions', text: t('admin.suggestions') },
         { to: '/admin/products', text: t('admin.products') },
+        { to: '/admin/money', text: t('money.title') },
       ]
     : isStaff
       ? []
       : [
           ...(me.roles.includes('farmer') ? [
                 { to: '/bookings', text: t('booking.list') },
+                { to: '/earnings', text: t('earning.list') },
                 { to: '/harvests', text: t('harvest.list') },
                 { to: '/farms', text: t('farm.list') },
               ] : []),

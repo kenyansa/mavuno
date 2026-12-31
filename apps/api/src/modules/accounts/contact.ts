@@ -9,6 +9,15 @@ export async function contactOf(tx: Db, userId: string): Promise<{ phone: string
   return user?.phone ? { phone: user.phone, language: user.language } : null;
 }
 
+/** Where a farmer's money goes, and until when it waits after a change of number (rule against SIM swaps). */
+export async function receiverOf(tx: Db, farmerId: string): Promise<{ farmerId: string; phone: string; pausedUntil: Date | null }> {
+  const { rows } = await tx.execute<{ phone: string | null; paused: string | null }>(sql`
+    SELECT coalesce(payout_phone, phone) AS phone, extract(epoch FROM payouts_paused_until) * 1000 AS paused FROM users WHERE id = ${farmerId}`);
+  const [user] = rows;
+  if (!user?.phone) throw new Error('A farmer without a number to pay');
+  return { farmerId, phone: user.phone, pausedUntil: user.paused === null ? null : new Date(Number(user.paused)) };
+}
+
 export interface Person {
   name: string;
   businessName: string | null;

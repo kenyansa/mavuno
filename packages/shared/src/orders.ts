@@ -97,6 +97,18 @@ export type OrderTerms = z.infer<typeof orderTermsSchema>;
 
 export const answerLotSchema = z.object({ accept: z.boolean() });
 
+const quantity = z.number().int().min(1).max(MAX_QUANTITY);
+/** What the farmer enters at the farm: the buyer's code, and how much was collected. */
+export const handoverSchema = z.object({ code: z.string().regex(/^\d{6}$/), quantity });
+export type Handover = z.infer<typeof handoverSchema>;
+export const reduceLotSchema = z.object({ quantity });
+/** Some of these are nobody's fault, and bring no strike when they are reported early. */
+export const FARMER_REASONS = ['drought', 'flood', 'pests', 'illness', 'roads', 'other'] as const;
+export type FarmerReason = (typeof FARMER_REASONS)[number];
+export const farmerCancelSchema = z.object({ reason: z.enum(FARMER_REASONS) });
+/** Whether the buyer was told that the deposit goes back. If that has changed since, they must look again. */
+export const buyerCancelSchema = z.object({ refund: z.boolean() });
+
 const cents = z.number().int();
 const time = z.iso.datetime();
 
@@ -127,7 +139,11 @@ export const lotSchema = z.object({
   depositCents: cents,
   /** What the buyer pays the farmer at the farm. */
   balanceCents: cents,
+  /** What was really collected. */
+  quantityCollected: z.number().int().nullable(),
   pickupAt: time,
+  /** Until then, both sides can change a booking without anyone losing the deposit. */
+  freeUntil: time,
   respondBy: time,
   contact: contactSchema.nullable(),
 });
@@ -156,3 +172,36 @@ export const bookingSchema = lotSchema.extend({
   paymentDueAt: time.nullable(),
 });
 export type Booking = z.infer<typeof bookingSchema>;
+
+/** A deposit that was sent to a farmer, or soon will be. */
+export const payoutSchema = z.object({
+  id: z.uuid(),
+  reference: z.string(),
+  amountCents: cents,
+  arrived: z.boolean(),
+  createdAt: time,
+});
+export type Payout = z.infer<typeof payoutSchema>;
+
+const mpesaDifferenceSchema = z.object({
+  /** Our own reference for the transfer. */
+  reference: z.string(),
+  problem: z.enum(['not_recorded', 'not_at_mpesa', 'not_the_same']),
+});
+export type MpesaDifference = z.infer<typeof mpesaDifferenceSchema>;
+
+/** What staff should look at. There are no phone numbers in it. */
+export const moneyAttentionSchema = z.object({
+  /** M-Pesa said no. The money is still owed. */
+  failed: z.array(
+    z.object({ kind: z.enum(['payout', 'refund']), id: z.uuid(), reference: z.string(), amountCents: cents, createdAt: time }),
+  ),
+  slow: z.array(z.object({ kind: z.enum(['payment', 'payout', 'refund']), reference: z.string(), amountCents: cents })),
+  /** Bookings whose code was entered wrong too often. */
+  lockedLots: z.array(z.object({ id: z.uuid(), reference: z.string() })),
+  checks: z.array(z.object({ day: daySchema, compared: z.number().int(), differences: z.array(mpesaDifferenceSchema) })),
+  accounts: z.array(
+    z.object({ account: z.enum(['mpesa', 'deposits_held', 'owed_to_farmers', 'owed_to_buyers', 'fee_income', 'mpesa_charges']), cents }),
+  ),
+});
+export type MoneyAttention = z.infer<typeof moneyAttentionSchema>;

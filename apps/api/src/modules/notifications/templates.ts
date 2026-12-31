@@ -25,6 +25,13 @@ export interface Messages {
   };
   payment_late: { params: { reference: string; cents: number }; secret: null };
   money_returned: { params: { reference: string; cents: number }; secret: null };
+  payout_sent: { params: Sold & { cents: number }; secret: null };
+  lot_completed: { params: Sold; secret: null };
+  /** depositCents is what the farmer gets, which is nothing when the buyer was early. */
+  buyer_cancelled: { params: Sold & { depositCents: number }; secret: null };
+  farmer_cancelled: { params: Sold & { cents: number }; secret: null };
+  lot_reduced: { params: Sold & { before: number; cents: number }; secret: null };
+  pickup_changed: { params: Sold & { pickupAt: string }; secret: null };
 }
 /** What a farmer sold, and in which order. */
 type Sold = ProductNames & { reference: string; quantity: number };
@@ -101,5 +108,35 @@ export const templates: { [Name in Template]: Record<Language, Writer<Name>> } =
   money_returned: {
     en: ({ reference, cents }) => `Mavuno: we have sent ${formatCents(cents)} back to your M-Pesa for order ${reference}.`,
     sw: ({ reference, cents }) => `Mavuno: tumekurudishia ${formatCents(cents)} kwenye M-Pesa yako kwa oda ${reference}.`,
+  },
+  payout_sent: {
+    en: ({ reference, quantity, nameEn, cents }) => `Mavuno: we have sent you ${formatCents(cents)} by M-Pesa, the deposit for ${quantity} x ${nameEn} in order ${reference}.`,
+    sw: ({ reference, quantity, nameSw, cents }) => `Mavuno: tumekutumia ${formatCents(cents)} kwa M-Pesa, amana ya ${quantity} x ${nameSw} ya oda ${reference}.`,
+  },
+  lot_completed: {
+    en: ({ reference, quantity, nameEn }) => `Mavuno ${reference}: the farmer entered your code. You have collected ${quantity} x ${nameEn}.`,
+    sw: ({ reference, quantity, nameSw }) => `Mavuno ${reference}: mkulima ameweka nambari yako. Umechukua ${quantity} x ${nameSw}.`,
+  },
+  buyer_cancelled: {
+    en: ({ reference, quantity, nameEn, depositCents }) =>
+      `Mavuno ${reference}: the buyer cancelled ${quantity} x ${nameEn}. Others can book it again.${depositCents ? ` It was late, so you get the deposit of ${formatCents(depositCents)}.` : ''}`,
+    sw: ({ reference, quantity, nameSw, depositCents }) =>
+      `Mavuno ${reference}: mnunuzi ameghairi ${quantity} x ${nameSw}. Wengine wanaweza kuagiza.${depositCents ? ` Amechelewa, hivyo unapata amana ya ${formatCents(depositCents)}.` : ''}`,
+  },
+  farmer_cancelled: {
+    en: ({ reference, quantity, nameEn, cents }) =>
+      `Mavuno ${reference}: the farmer cannot deliver ${quantity} x ${nameEn}. Do not travel. We are sending back your ${formatCents(cents)}.`,
+    sw: ({ reference, quantity, nameSw, cents }) =>
+      `Mavuno ${reference}: mkulima hawezi kutoa ${quantity} x ${nameSw}. Usisafiri. Tunakurudishia ${formatCents(cents)} zako.`,
+  },
+  lot_reduced: {
+    en: ({ reference, quantity, before, nameEn, cents }) =>
+      `Mavuno ${reference}: the harvest is smaller. You get ${quantity} x ${nameEn}, not ${before}. We are sending back ${formatCents(cents)}.`,
+    sw: ({ reference, quantity, before, nameSw, cents }) =>
+      `Mavuno ${reference}: mavuno ni machache. Utapata ${quantity} x ${nameSw}, si ${before}. Tunakurudishia ${formatCents(cents)}.`,
+  },
+  pickup_changed: {
+    en: ({ reference, quantity, nameEn, pickupAt }) => `Mavuno ${reference}: the buyer will now collect ${quantity} x ${nameEn} on ${clockInKenya(pickupAt, 'en')}. Call them if that does not suit you.`,
+    sw: ({ reference, quantity, nameSw, pickupAt }) => `Mavuno ${reference}: mnunuzi sasa atachukua ${quantity} x ${nameSw} tarehe ${clockInKenya(pickupAt, 'sw')}. Mpigie kama haikufai.`,
   },
 };
