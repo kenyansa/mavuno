@@ -12,7 +12,7 @@ import { expireHolds, expireOffers, moneyEvents, warnOfLateHarvests } from './mo
 import { choosePaymentProvider, compareWithMpesa, moveMoney } from './modules/payments/index.ts';
 import { expireRequests } from './modules/requests/index.ts';
 import { cleanUpUssd } from './modules/ussd/index.ts';
-import { cleanUpMessages, deliverMessages, fakeMessageProvider } from './modules/notifications/index.ts';
+import { africasTalkingMessages, cleanUpMessages, deliverMessages, fakeMessageProvider } from './modules/notifications/index.ts';
 
 const logger = pino({ name: 'worker' });
 const logError = (message: string) => (error: unknown) => logger.error({ error: describeError(error) }, message);
@@ -20,7 +20,8 @@ const logError = (message: string) => (error: unknown) => logger.error({ error: 
 const config = readConfig();
 const keys = deriveKeys(config.SECRET_KEY);
 const { db, close } = connect(config.DATABASE_URL, logError('Lost a database connection'));
-const provider = fakeMessageProvider(config.FAKE_SMS_FILE);
+const provider =
+  config.SMS_PROVIDER === 'africastalking' ? africasTalkingMessages(config.AFRICASTALKING_API_KEY) : fakeMessageProvider(config.FAKE_SMS_FILE);
 const mpesa = choosePaymentProvider(config, keys);
 const events = moneyEvents(keys);
 
@@ -73,7 +74,7 @@ await boss.work('compare-with-mpesa', async () => {
 
 const stopping = new AbortController();
 for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => stopping.abort());
-logger.info({ mpesa: config.MPESA_PROVIDER }, 'Worker started');
+logger.info({ mpesa: config.MPESA_PROVIDER, sms: config.SMS_PROVIDER }, 'Worker started');
 
 while (!stopping.signal.aborted) {
   const sent = await deliverMessages(db, keys, provider, (id, error) =>
