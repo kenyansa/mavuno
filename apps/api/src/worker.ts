@@ -11,6 +11,7 @@ import { expireListings, remindFarmers } from './modules/listings/index.ts';
 import { expireHolds, expireOffers, moneyEvents, warnOfLateHarvests } from './modules/orders/index.ts';
 import { choosePaymentProvider, compareWithMpesa, moveMoney } from './modules/payments/index.ts';
 import { expireRequests } from './modules/requests/index.ts';
+import { cleanUpUssd } from './modules/ussd/index.ts';
 import { cleanUpMessages, deliverMessages, fakeMessageProvider } from './modules/notifications/index.ts';
 
 const logger = pino({ name: 'worker' });
@@ -32,6 +33,7 @@ await boss.schedule('clean-up', '0 3 * * *', null, { tz: 'Africa/Nairobi' });
 await boss.work('clean-up', async () => {
   await cleanUpSignIn(db);
   await cleanUpMessages(db);
+  await cleanUpUssd(db);
 });
 // Often, so that a night without power makes no difference.
 await boss.createQueue('expire-listings');

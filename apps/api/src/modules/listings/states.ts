@@ -1,4 +1,4 @@
-import { todayInKenya, type ConfirmHarvest } from '@mavuno/shared';
+import { todayInKenya, type ConfirmHarvest, type SaveListing } from '@mavuno/shared';
 import { and, eq, lt, sql } from 'drizzle-orm';
 import type { Db } from '../../lib/db.ts';
 import { Refusal } from '../../lib/errors.ts';
@@ -6,7 +6,7 @@ import { audit } from '../audit/index.ts';
 import { findProduct } from '../catalogue/index.ts';
 import { lockListing } from './lock.ts';
 import { keepPromises, type PromisedPickups } from './promises.ts';
-import { bookable, checkDates } from './save.ts';
+import { bookable, checkDates, createListing } from './save.ts';
 import { listings, type ListingRow } from './tables.ts';
 
 type Status = ListingRow['status'];
@@ -33,6 +33,14 @@ export async function publishListing(db: Db, farmerId: string, id: string): Prom
     await move(tx, farmerId, id, 'draft', 'active', 'listing.published', { declaredAt: sql`now()` });
   });
 }
+
+/** Lists a harvest in one go, for a farmer who has just declared that it is theirs and safe. */
+export const publishNew = (db: Db, farmerId: string, input: SaveListing): Promise<string> =>
+  db.transaction(async (tx) => {
+    const id = await createListing(tx, farmerId, input);
+    await publishListing(tx, farmerId, id);
+    return id;
+  });
 
 /** Ends a listing early. Promised produce must first be dealt with, one booking at a time. */
 export async function withdrawListing(db: Db, promised: PromisedPickups, farmerId: string, id: string): Promise<void> {
