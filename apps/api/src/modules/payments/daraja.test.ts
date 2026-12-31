@@ -50,7 +50,13 @@ test('asks the test phone for one shilling, and nobody else', async () => {
   expect(calls).toHaveLength(3);
 });
 
+/** As "fetch" reports it. */
+const failed = (cause: Error) => new TypeError('fetch failed', { cause });
+const system = (code: string, syscall: string) => Object.assign(new Error(code), { code, syscall });
+
 test.each<[string, Reply]>([
+  ['no address answers', failed(new AggregateError([system('ETIMEDOUT', 'connect'), system('ENETUNREACH', 'connect')]))],
+  ['the server is not found', failed(system('ENOTFOUND', 'getaddrinfo'))],
   ['the phone is busy', refused(500, '500.001.1001')],
   ['Daraja is busy', refused(500, '500.003.02')],
   ['a wrong request', refused(400, '400.002.02')],
@@ -65,7 +71,8 @@ test('says that nothing was sent when the keys are refused', async () => {
 });
 
 test.each<[string, Reply]>([
-  ['a lost connection', new Error('Timed out')],
+  ['no answer in time', new DOMException('Timed out', 'TimeoutError')],
+  ['a connection that breaks', failed(system('ECONNRESET', 'read'))],
   ['an error of the server', refused(500, '500.003.1001')],
   ['an answer that is not JSON', { status: 502, body: '<html>Bad gateway</html>' }],
   ['an answer without a reference', { body: { ResponseCode: '0' } }],

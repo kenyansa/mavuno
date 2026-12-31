@@ -1,3 +1,4 @@
+import { setDefaultAutoSelectFamilyAttemptTimeout } from 'node:net';
 import type { Config } from '../../config.ts';
 import type { Keys } from '../../lib/crypto.ts';
 import { callbackSecret } from './callbacks.ts';
@@ -10,6 +11,8 @@ export function choosePaymentProvider(config: Config, keys: Keys): PaymentProvid
   const fake = fakePaymentProvider(config.FAKE_MPESA_FILE);
   if (config.MPESA_PROVIDER === 'fake') return fake;
   const site = config.PUBLIC_URL;
+  // Node tries each address of a server for a quarter of a second, which is short for a server far away.
+  setDefaultAutoSelectFamilyAttemptTimeout(3000);
   const real = darajaPayments({
     consumerKey: config.DARAJA_CONSUMER_KEY,
     consumerSecret: config.DARAJA_CONSUMER_SECRET,

@@ -34,6 +34,15 @@ const FAILED = new Set(['1', '2', '3', '4', '8', '17', '1019', '1025', '1032', '
 /** The time in Kenya as "20270101093000". */
 const stamp = (now: Date): string => new Date(now.getTime() + 3 * 3_600_000).toISOString().replaceAll(/\D/g, '').slice(0, 14);
 
+const NO_CONNECTION = new Set(['ENOTFOUND', 'EAI_AGAIN', 'UND_ERR_CONNECT_TIMEOUT']);
+/** Whether the connection was never made. After that, the request may have arrived even if the answer did not. */
+function neverConnected(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  if (error instanceof AggregateError) return error.errors.length > 0 && error.errors.every(neverConnected);
+  const { code, syscall } = error as NodeJS.ErrnoException;
+  return syscall === 'connect' || (code !== undefined && NO_CONNECTION.has(code)) || neverConnected(error.cause);
+}
+
 /** Asks buyers to pay, through Safaricom's Daraja. Payouts and refunds are not in it. */
 export function darajaPayments(settings: DarajaSettings, fetcher: typeof fetch = fetch): Pick<PaymentProvider, 'send' | 'find'> {
   let token: { value: string; until: number } | null = null;
@@ -85,6 +94,8 @@ export function darajaPayments(settings: DarajaSettings, fetcher: typeof fetch =
         CallBackURL: settings.callbackUrl(ourReference),
         AccountReference: 'Mavuno',
         TransactionDesc: 'Deposit',
+      }).catch((error: unknown) => {
+        throw neverConnected(error) ? new NotSent('Could not reach Daraja', { cause: error }) : error;
       });
       const accepted = pushSchema.safeParse(answer);
       if (accepted.success && accepted.data.ResponseCode === '0') return accepted.data.CheckoutRequestID;
