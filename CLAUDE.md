@@ -51,6 +51,7 @@ Portfolio project: provider sandboxes and made-up data only.
 - `npm run typecheck`, `npm run lint`, `npm test`. One file: `npx vitest run places`.
 - `npm run test:e2e`: the browser tests. Keep `node e2e/server.ts` open in another window to repeat them quickly.
 - `npm run sms`: the newest fake SMS. `npm run db:psql`: look inside the database.
+- `npm run ussd -- <phone>`: the USSD menu, for a farmer who has signed up.
 - `npm run staff -- <phone> admin "<name>"`: add a member of staff.
 - `npm run docker`, `npm run docker:sms`, `npm run docker:stop`: the whole app in Docker, at http://localhost:8090.
 
