@@ -7,8 +7,8 @@ import { deriveKeys } from './lib/crypto.ts';
 import { connect } from './lib/db.ts';
 import { describeError } from './lib/log.ts';
 import { cleanUpSignIn } from './modules/accounts/index.ts';
-import { expireListings } from './modules/listings/index.ts';
-import { expireHolds, expireOffers, moneyEvents } from './modules/orders/index.ts';
+import { expireListings, remindFarmers } from './modules/listings/index.ts';
+import { expireHolds, expireOffers, moneyEvents, warnOfLateHarvests } from './modules/orders/index.ts';
 import { choosePaymentProvider, compareWithMpesa, moveMoney } from './modules/payments/index.ts';
 import { expireRequests } from './modules/requests/index.ts';
 import { cleanUpMessages, deliverMessages, fakeMessageProvider } from './modules/notifications/index.ts';
@@ -40,6 +40,15 @@ await boss.work('expire-listings', async () => {
   const expired = await expireListings(db);
   const requests = await expireRequests(db, keys);
   if (expired || requests) logger.info({ expired, requests }, 'Listings and requests expired');
+});
+
+// Every hour of the day, so that a morning without power is made up for, and nobody is woken at night.
+await boss.createQueue('remind-farmers');
+await boss.schedule('remind-farmers', '15 8-18 * * *', null, { tz: 'Africa/Nairobi' });
+await boss.work('remind-farmers', async () => {
+  const late = await warnOfLateHarvests(db, keys);
+  const asked = await remindFarmers(db, keys);
+  if (late || asked) logger.info({ late, asked }, 'Farmers asked to confirm their harvest');
 });
 
 await boss.createQueue('expire-orders');

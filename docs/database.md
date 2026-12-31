@@ -491,12 +491,15 @@ One harvest that a farmer offers.
 | `declared_at` | timestamptz? | When the farmer declared it is theirs and safe |
 | `status` | text | `draft`, `active`, `closed`, `expired`, `withdrawn`, `suspended` |
 | `hidden_at` | timestamptz? | Out of search, but its bookings go on |
+| `reminders_sent`, `reminded_on` | smallint, date? | How often the farmer was asked to confirm, and when last. They start again when the date changes |
+| `late_told_at` | timestamptz? | When buyers were told that the harvest was not confirmed in time |
 
 - **Never oversell:** `CHECK (quantity_held + quantity_booked <= quantity_bookable)`. Even if the code has a bug, the database refuses.
 - **Unique:** (`id`, `farmer_id`), so that a lot can prove who the seller is.
 - **Indexes:**
   - (`product_id`, `harvest_from`) for `active` rows only: the main search. Old listings stay out, so it stays small.
   - `farmer_id` for "my harvests"; `farm_id` for the foreign key.
+  - `harvest_from` for `active` rows that are not confirmed, for the timers.
 
 ### `listing_photos`
 Up to 5 photos for each listing.
@@ -1720,6 +1723,21 @@ GROUP BY users.id;
 ```
 
 A farmer with two farms near one request would appear twice, so the view has `GROUP BY` farmer and request, and keeps the shorter way with `min`.
+
+**41. A timer that may run twice.** Every hour, a job asks farmers to confirm harvests that are three days away or less. It might run twice at the same moment, or not at all for a night. Finding the rows first and marking them afterwards would leave a gap in between. One statement does both, and gives back what it changed:
+
+```sql
+BEGIN;
+UPDATE listings
+SET reminders_sent = reminders_sent + 1, reminded_on = current_date
+WHERE status = 'active' AND harvest_confirmed_at IS NULL
+  AND harvest_from BETWEEN current_date AND current_date + 3
+  AND reminders_sent < 2 AND (reminded_on IS NULL OR reminded_on < current_date)
+RETURNING id, reminders_sent;
+ROLLBACK;
+```
+
+Run the `UPDATE` twice before the `ROLLBACK`. The second time it finds nothing, because the row itself remembers that it was done today. The SMS is saved in `messages_out` in the same transaction, so there is never one without the other.
 
 ### Check yourself
 

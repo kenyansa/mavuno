@@ -37,6 +37,10 @@ export interface Messages {
   offer_made: { params: ProductNames & { quantity: number; pricePerUnitCents: number }; secret: null };
   offer_accepted: { params: Sold & { pickupAt: string }; secret: null };
   offer_refused: { params: Asked; secret: null };
+  /** harvestFrom is the first day of the harvest. */
+  confirm_harvest: { params: ProductNames & { quantity: number; harvestFrom: string }; secret: null };
+  harvest_hidden: { params: ProductNames & { quantity: number; harvestFrom: string }; secret: null };
+  harvest_not_confirmed: { params: Sold & { pickupAt: string }; secret: null };
 }
 /** What a buyer asked for. */
 type Asked = ProductNames & { quantity: number; county: string; neededBy: string };
@@ -161,5 +165,17 @@ export const templates: { [Name in Template]: Record<Language, Writer<Name>> } =
   offer_refused: {
     en: ({ quantity, nameEn, county }) => `Mavuno: the request for ${quantity} x ${nameEn} in ${county} has ended, and your offer was not taken. You can sell yours to others.`,
     sw: ({ quantity, nameSw, county }) => `Mavuno: ombi la ${quantity} x ${nameSw}, ${county}, limeisha na toleo lako halikuchukuliwa. Unaweza kuwauzia wengine.`,
+  },
+  confirm_harvest: {
+    en: ({ quantity, nameEn, harvestFrom }) => `Mavuno: will your ${quantity} x ${nameEn} be ready on ${dayInKenya(harvestFrom, 'en')}? Confirm the day and quantity on Mavuno. Until you do, buyers cannot book all of it.`,
+    sw: ({ quantity, nameSw, harvestFrom }) => `Mavuno: je, ${quantity} x ${nameSw} zako zitakuwa tayari ${dayInKenya(harvestFrom, 'sw')}? Thibitisha siku na kiasi kwenye Mavuno, ili wanunuzi waagize zote.`,
+  },
+  harvest_hidden: {
+    en: ({ quantity, nameEn, harvestFrom }) => `Mavuno: you did not confirm your ${quantity} x ${nameEn} for ${dayInKenya(harvestFrom, 'en')}, so new buyers cannot see it. Confirm it on Mavuno to show it again.`,
+    sw: ({ quantity, nameSw, harvestFrom }) => `Mavuno: hukuthibitisha ${quantity} x ${nameSw} za ${dayInKenya(harvestFrom, 'sw')}, hivyo wanunuzi wapya hawazioni. Thibitisha kwenye Mavuno zionekane tena.`,
+  },
+  harvest_not_confirmed: {
+    en: ({ reference, quantity, nameEn, pickupAt }) => `Mavuno ${reference}: the farmer has not confirmed your ${quantity} x ${nameEn} for ${clockInKenya(pickupAt, 'en')} yet. Ask before you travel. The number is in your order.`,
+    sw: ({ reference, quantity, nameSw, pickupAt }) => `Mavuno ${reference}: mkulima bado hajathibitisha ${quantity} x ${nameSw} zako za ${clockInKenya(pickupAt, 'sw')}. Uliza kabla ya kusafiri. Nambari iko kwenye oda yako.`,
   },
 };

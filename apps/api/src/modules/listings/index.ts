@@ -1,6 +1,7 @@
 export { diskPhotoStore, type PhotoStore } from './photo-store.ts';
 export { describeListings, myListing, type ListingInOrder } from './save.ts';
 export { photosOf, readPhoto } from './photos.ts';
+export { remindFarmers, takeLateHarvests } from './reminders.ts';
 export { listingRoutes } from './routes.ts';
 export { expireListings } from './states.ts';
 export { bookHeld, closeIfSoldOut, holdStock, lockForOrder, lowerBooked, pickupDays, releaseBooked, releaseHeld } from './stock.ts';

@@ -1,5 +1,5 @@
 import { addDays, saveRequestSchema, todayInKenya, type MyRequest, type NearbyRequest, type Order, type Product } from '@mavuno/shared';
-import { beforeAll, expect, test } from 'vitest';
+import { beforeAll, expect, test, vi } from 'vitest';
 import { Browser, newPhone, receiveSms, testApp, testKeys } from '../../../test/app.ts';
 import { testDatabase } from '../../../test/database.ts';
 import { addHarvest, WARDS, type Harvest } from '../../../test/harvests.ts';
@@ -9,6 +9,8 @@ import { acceptOffers, makeOffer, withdrawOffer } from './offer.ts';
 import { postRequest } from './post.ts';
 import { myRequest, requestNear, requestsNear } from './read.ts';
 
+// Each test signs up several people first, which takes a while on a busy computer.
+vi.setConfig({ testTimeout: 20_000 });
 const { db, owner } = await testDatabase();
 const app = await testApp({ db });
 

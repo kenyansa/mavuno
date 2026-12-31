@@ -120,6 +120,9 @@ export async function createListing(db: Db, farmerId: string, input: SaveListing
     .catch(farmIsTheirs);
 }
 
+/** A new date is a new promise, so the farmer is asked about it again. */
+const ASK_AGAIN = { remindersSent: 0, remindedOn: null, lateToldAt: null };
+
 const FIXED = ['farmId', 'productId', 'varietyId', 'varietyNote', 'unitId', 'unitGrams'] as const;
 
 /** Changes anything in a draft. In an active listing, what is sold stays the same: buyers have seen it. */
@@ -145,7 +148,12 @@ export async function changeListing(
       if (before.quantityHeld + before.quantityBooked > quantityBookable) throw new Refusal(409, 'quantity_promised', ['quantity']);
       await tx
         .update(listings)
-        .set({ ...values, quantityBookable, harvestConfirmedAt: stays ? before.harvestConfirmedAt : null })
+        .set({
+          ...values,
+          quantityBookable,
+          harvestConfirmedAt: stays ? before.harvestConfirmedAt : null,
+          ...(input.harvestFrom === before.harvestFrom ? {} : ASK_AGAIN),
+        })
         .where(and(eq(listings.id, id), eq(listings.status, before.status)));
       await audit(tx, {
         actorId: farmerId,

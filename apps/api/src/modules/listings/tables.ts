@@ -25,6 +25,9 @@ export const listings = pgTable('listings', {
   notes: text(),
   declaredAt: time('declared_at'),
   hiddenAt: time('hidden_at'),
+  remindersSent: smallint('reminders_sent').notNull().default(0),
+  remindedOn: date('reminded_on'),
+  lateToldAt: time('late_told_at'),
   status: text({ enum: LISTING_STATUSES }).notNull().default('draft'),
 });
 export type ListingRow = typeof listings.$inferSelect;
