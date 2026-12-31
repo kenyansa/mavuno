@@ -16,9 +16,8 @@ export function Layout() {
       </a>
       <header className="on-dark bg-leaf text-white">
         <div className="mx-auto flex max-w-5xl items-center gap-x-4 px-4 py-2 sm:gap-x-6">
-          <Link to="/" aria-label={t('nav.home')} className="mr-auto inline-flex min-h-11 items-center gap-2 text-xl font-bold">
-            <img src="/icon.svg" alt="" className="size-9" />
-            Mavuno
+          <Link to="/" aria-label={t('nav.home')} className="mr-auto inline-flex min-h-11 items-center">
+            <img src="/logo-on-dark.svg" alt="" width="149" height="36" className="h-9 w-auto" />
           </Link>
           <LanguageSwitch />
           <Link to={me ? '/account' : '/sign-in'} className={link}>

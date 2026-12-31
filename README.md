@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="brand/logo-on-dark.svg">
+  <img src="brand/logo.svg" alt="Mavuno" width="320">
+</picture>
+
 # Mavuno
 
 A marketplace where Kenyan farmers list a harvest before it is ready, and buyers reserve it.
