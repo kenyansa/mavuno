@@ -1,0 +1,23 @@
+# Mavuno
+
+A marketplace where Kenyan farmers list a harvest before it is ready, and buyers reserve it.
+
+A portfolio project, being built in phases. All people and farms in it are made up, and no real money or SMS is used.
+
+## Run it
+
+You need Node.js 24 and Docker.
+
+```sh
+npm ci
+npm run setup        # writes .env with random passwords
+npm run db           # starts PostgreSQL
+npm run db:migrate   # makes the tables, loads counties and wards
+npm run dev
+```
+
+## Read more
+
+- [Database design](docs/database.md), written to be learned from
+- [Decisions](docs/adr)
+- [Where the ward data comes from](apps/api/data/places/README.md)

@@ -1,6 +1,6 @@
 # Mavuno database design
 
-This is the design for version 1. Each build phase creates only the tables it needs, so most of these do not exist yet.
+This is the design for version 1. Each build phase creates only the tables it needs, so most of these do not exist yet. [Section 11](#11-which-phase-creates-what) shows what is built, and [section 12](#12-try-it-yourself) has queries to run on it.
 
 1. [Keys, indexes and join tables](#1-keys-indexes-and-join-tables)
 2. [Overview](#2-overview)
@@ -13,6 +13,7 @@ This is the design for version 1. Each build phase creates only the tables it ne
 9. [Operations](#9-operations)
 10. [One order, followed through the tables](#10-one-order-followed-through-the-tables)
 11. [Which phase creates what](#11-which-phase-creates-what)
+12. [Try it yourself](#12-try-it-yourself)
 
 ---
 
@@ -1146,6 +1147,8 @@ WHERE orders.reference = 'MV-7K3Q9';
 
 ## 11. Which phase creates what
 
+Built so far: `counties`, `constituencies`, `wards`.
+
 | Phase | Tables |
 |---|---|
 | 0 Base | `counties`, `constituencies`, `wards`, `users`, `user_roles`, `sessions`, `sign_in_codes`, `messages_out`, `audit_log`, `settings` |
@@ -1156,3 +1159,73 @@ WHERE orders.reference = 'MV-7K3Q9';
 | 5 Trust | `ratings`, `strikes`, `flags`, `reports`, `disputes`, `dispute_evidence`, `appeals`, `identity_checks`, `agent_counties` |
 
 A column that points to a table from a later phase, such as `lots.offer_id`, is added in that later phase.
+
+---
+
+## 12. Try it yourself
+
+Start the database with `npm run db` and `npm run db:migrate`, then open it with `npm run db:psql`. Leave with `\q`. The real definitions are in [`apps/api/migrations`](../apps/api/migrations). In `psql`, `\d wards` shows a table's columns, its indexes, the keys it points **to**, and the tables that point **at** it.
+
+### Places: a chain of one-to-many
+
+**1. Follow the keys up.** A ward knows its constituency, and that knows its county. The ward does not store its county, because the answer is already there: storing a fact once means two copies can never disagree.
+
+```sql
+SELECT wards.name AS ward, constituencies.name AS constituency, counties.name AS county
+FROM wards
+JOIN constituencies ON constituencies.id = wards.constituency_id
+JOIN counties       ON counties.id = constituencies.county_id
+WHERE wards.name = 'Township';
+```
+
+Each `JOIN` is one step along a foreign key: "find the row over there whose `id` is written here". You get several rows, all called Township, which is why `wards.name` alone cannot be unique.
+
+**2. Follow the keys down.** The same two joins, started from the county, give many rows for each one. `GROUP BY` folds them back into one.
+
+```sql
+SELECT counties.name, count(DISTINCT constituencies.id) AS constituencies, count(*) AS wards
+FROM counties
+JOIN constituencies ON constituencies.county_id = counties.id
+JOIN wards          ON wards.constituency_id = constituencies.id
+GROUP BY counties.id
+ORDER BY wards DESC
+LIMIT 5;
+```
+
+Why `DISTINCT`? After the second join, each constituency is repeated once for every ward it has. Take `DISTINCT` out and both columns show the same number. This is the most common mistake with joins.
+
+**3. Watch a foreign key refuse bad data.**
+
+```sql
+INSERT INTO wards (id, constituency_id, name, centre)
+VALUES (9999, 999, 'Nowhere', 'POINT(37 -1)');
+-- ERROR: insert or update on table "wards" violates foreign key constraint
+--        "wards_constituency_id_fkey"
+
+DELETE FROM counties WHERE id = 1;
+-- ERROR: update or delete on table "counties" violates foreign key constraint
+--        "constituencies_county_id_fkey"
+```
+
+The first protects the "many" side: no ward without a constituency. The second protects the "one" side: no county may vanish while others point at it.
+
+**4. See an index at work.** `EXPLAIN` shows how PostgreSQL plans to find the rows.
+
+```sql
+EXPLAIN SELECT * FROM wards WHERE constituency_id = 85;
+EXPLAIN SELECT * FROM wards WHERE name = 'Township';
+```
+
+The first uses `wards_constituency_id_name_key`, the index behind the unique key on (`constituency_id`, `name`). The second says `Seq Scan`: it reads every ward. The same index cannot help there, because it is sorted by constituency first, just as a phone book sorted by surname cannot find everyone called Wanjiru.
+
+**5. A relation without a key.** Nothing links two wards, yet we can still join them, by distance. `ST_DWithin` can use the `centre` index, and farmers will be found this way in phase 2.
+
+```sql
+SELECT near.name, round(ST_Distance(here.centre, near.centre) / 1000) AS km
+FROM wards AS here
+JOIN wards AS near ON near.id <> here.id AND ST_DWithin(here.centre, near.centre, 10000)
+WHERE here.id = 446
+ORDER BY km;
+```
+
+The table is joined to itself, so each copy needs its own name: `here` and `near`.

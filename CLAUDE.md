@@ -45,8 +45,14 @@ Portfolio project: provider sandboxes and made-up data only.
 - **If anything fails, do not merge.** Fix it on the branch. If it cannot be fixed, stop and report.
 - Never force-push `main`, skip hooks, or turn off a check to get a merge through.
 
+## Commands
+
+- `npm run setup`, `npm run db`, `npm run db:migrate`, `npm run dev`: start from nothing.
+- `npm run typecheck`, `npm run lint`, `npm test`. One file: `npx vitest run places`.
+- `npm run db:psql`: look inside the database.
+
 ## Working
 
 - One phase at a time. After merging, report briefly and stop.
 - Costly decisions get a short record in `docs/adr/`; ask first if they change the spec.
-- Keep this file short, and add the commands here once they exist.
+- Keep this file short, and its commands up to date.
