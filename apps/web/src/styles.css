@@ -22,6 +22,11 @@ body {
   outline-offset: 3px;
 }
 
+/* Headings take the focus so that screen readers hear a new page. They cannot be used, so they show nothing. */
+[tabindex='-1']:focus-visible {
+  outline: none;
+}
+
 .on-dark :focus-visible {
   outline-color: var(--color-maize);
 }

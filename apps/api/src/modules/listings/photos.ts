@@ -1,12 +1,22 @@
 import { MAX_PHOTOS } from '@mavuno/shared';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import type { Db } from '../../lib/db.ts';
 import { Refusal } from '../../lib/errors.ts';
 import { audit } from '../audit/index.ts';
+import { lockListing } from './lock.ts';
 import type { PhotoStore } from './photo-store.ts';
 import { preparePicture } from './picture.ts';
-import { lockListing } from './save.ts';
 import { listingPhotos, listings } from './tables.ts';
+
+/** The photos of each of these listings, in the order they are shown. */
+export async function photosOf(db: Db, listingIds: string[]): Promise<Map<string, string[]>> {
+  const rows = await db
+    .select({ id: listingPhotos.id, listingId: listingPhotos.listingId })
+    .from(listingPhotos)
+    .where(inArray(listingPhotos.listingId, listingIds))
+    .orderBy(listingPhotos.position);
+  return new Map(listingIds.map((id) => [id, rows.filter((row) => row.listingId === id).map((row) => row.id)]));
+}
 
 /** Locks a listing whose photos may still change. */
 async function lockOpenListing(tx: Db, farmerId: string, listingId: string): Promise<void> {
@@ -58,13 +68,19 @@ export async function removePhoto(db: Db, store: PhotoStore, farmerId: string, l
   await store.remove(storageKey);
 }
 
-/** A photo of the farmer's own listing. Buyers get their own way to see photos with browsing, in phase 2. */
-export async function ownPhoto(db: Db, store: PhotoStore, farmerId: string, listingId: string, id: string): Promise<Buffer> {
+/** A photo of any listing. Whoever calls this first makes sure that the listing may be seen. */
+export async function readPhoto(db: Db, store: PhotoStore, listingId: string, id: string): Promise<Buffer> {
   const [photo] = await db
     .select({ storageKey: listingPhotos.storageKey })
     .from(listingPhotos)
-    .innerJoin(listings, eq(listings.id, listingPhotos.listingId))
-    .where(and(eq(listingPhotos.id, id), eq(listingPhotos.listingId, listingId), eq(listings.farmerId, farmerId)));
+    .where(and(eq(listingPhotos.id, id), eq(listingPhotos.listingId, listingId)));
   if (!photo) throw new Refusal(404, 'not_found');
   return store.read(photo.storageKey);
+}
+
+/** A photo of the farmer's own listing, whatever its status. */
+export async function ownPhoto(db: Db, store: PhotoStore, farmerId: string, listingId: string, id: string): Promise<Buffer> {
+  const own = and(eq(listings.id, listingId), eq(listings.farmerId, farmerId));
+  if (!(await db.$count(listings, own))) throw new Refusal(404, 'not_found');
+  return readPhoto(db, store, listingId, id);
 }

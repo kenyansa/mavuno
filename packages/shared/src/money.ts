@@ -10,6 +10,9 @@ export function parseShillings(text: string): Cents | null {
   return Number(match[1].replaceAll(',', '') + (match[2] ?? '').padEnd(2, '0'));
 }
 
+/** The price of a kilogram, to compare units of different weights. Rounded, so only to show. */
+export const centsPerKg = (centsPerUnit: Cents, unitGrams: number): Cents => Math.round((centsPerUnit * 1000) / unitGrams);
+
 /** Such as "KES 4,000" or "KES 12.50". The same in both languages. */
 export function formatCents(cents: Cents): string {
   const digits = String(cents).padStart(3, '0');

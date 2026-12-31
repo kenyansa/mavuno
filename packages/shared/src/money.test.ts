@@ -1,6 +1,6 @@
 import * as fc from 'fast-check';
 import { expect, test } from 'vitest';
-import { formatCents, parseShillings } from './money.ts';
+import { centsPerKg, formatCents, parseShillings } from './money.ts';
 
 test.each([
   ['4000', 400_000],
@@ -22,4 +22,9 @@ test('any amount that is written can be read back', async () => {
   await fc.assert(
     fc.property(fc.integer({ min: 0, max: 99_999_999_999 }), (cents) => parseShillings(formatCents(cents)) === cents),
   );
+});
+
+test('compares prices by the kilogram', () => {
+  expect(formatCents(centsPerKg(400_000, 90_000))).toBe('KES 44.44');
+  expect(centsPerKg(4000, 1000)).toBe(4000);
 });

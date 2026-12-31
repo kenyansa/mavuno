@@ -30,3 +30,9 @@ export function useDay(): (day: string) => string {
   const format = new Intl.DateTimeFormat(i18n.language === 'sw' ? 'sw-KE' : 'en-KE', { dateStyle: 'medium', timeZone: 'UTC' });
   return (day) => format.format(new Date(`${day}T00:00:00Z`));
 }
+
+/** How far away something is, from the centre of one ward to the centre of another. */
+export function useDistance(): (km: number) => string {
+  const { t } = useTranslation();
+  return (km) => (km === 0 ? t('search.sameWard') : t('search.away', { km }));
+}

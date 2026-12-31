@@ -3,6 +3,7 @@ import { expect, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import pg from 'pg';
 import { stepAt, totpCode } from '../apps/api/src/lib/totp.ts';
 
 const inVar = (name: string) => fileURLToPath(new URL(`../var/${name}`, import.meta.url));
@@ -72,9 +73,7 @@ export async function signUp(page: Page, phone: string) {
   await enterSmsCode(page, phone);
   await page.getByLabel('Sell what I grow').check();
   await page.getByLabel('Your name', { exact: true }).fill('Wanjiru Mfano');
-  await page.getByLabel('County', { exact: true }).selectOption('Makueni');
-  await page.getByLabel('Constituency', { exact: true }).selectOption('Mbooni');
-  await page.getByLabel('Ward', { exact: true }).selectOption('Tulimani');
+  await choosePlace(page, 'Makueni', 'Mbooni', 'Tulimani');
   await page.getByRole('checkbox', { name: /I accept the/ }).check();
   await page.getByRole('button', { name: 'Create account' }).click();
   await expect(page.getByRole('heading', { name: 'Welcome, Wanjiru Mfano' })).toBeVisible();
@@ -85,4 +84,22 @@ export async function addFarm(page: Page) {
   await page.goto('/farms/new');
   await page.getByRole('button', { name: 'Save farm' }).click();
   await expect(page.getByRole('heading', { name: 'My farms' })).toBeVisible();
+}
+
+/** Works in the test app's database, for what would take a person very long. */
+export async function inDatabase<Result>(work: (database: pg.Pool) => Promise<Result>): Promise<Result> {
+  const { DATABASE_URL } = JSON.parse(readFileSync(ENV_FILE, 'utf8')) as Record<string, string>;
+  const database = new pg.Pool({ connectionString: DATABASE_URL, max: 1 });
+  try {
+    return await work(database);
+  } finally {
+    await database.end();
+  }
+}
+
+/** Chooses the county, constituency and ward. */
+export async function choosePlace(page: Page, county: string, constituency: string, ward: string) {
+  await page.getByLabel('County', { exact: true }).selectOption(county);
+  await page.getByLabel('Constituency', { exact: true }).selectOption(constituency);
+  await page.getByLabel('Ward', { exact: true }).selectOption(ward);
 }

@@ -2,13 +2,16 @@ import {
   adminProductSchema,
   apiErrorSchema,
   farmSchema,
+  listingPageSchema,
   meSchema,
   myListingSchema,
   placeSchema,
   pointSchema,
   productSchema,
+  searchResultSchema,
   signInResultSchema,
   suggestionSchema,
+  wardPlaceSchema,
   type AddUnit,
   type AddVariety,
   type ConfirmHarvest,
@@ -131,6 +134,20 @@ export const listingsQuery = queryOptions({
   queryKey: ['listings'],
   queryFn: () => call(z.array(myListingSchema), 'GET', '/me/listings'),
 });
+/** The query is what the address of the page says, already checked. */
+export const searchQuery = (query: string) =>
+  queryOptions({ queryKey: ['search', query], queryFn: () => call(searchResultSchema, 'GET', `/search?${query}`) });
+export const listingQuery = (id: string, wardId: string | null) =>
+  queryOptions({
+    queryKey: ['listing', id, wardId],
+    queryFn: () => call(listingPageSchema, 'GET', `/listings/${id}${wardId ? `?wardId=${encodeURIComponent(wardId)}` : ''}`),
+  });
+export const wardQuery = (wardId: number) =>
+  queryOptions({
+    queryKey: ['ward', wardId],
+    queryFn: () => call(wardPlaceSchema, 'GET', `/places/wards/${wardId}`),
+    staleTime: Infinity,
+  });
 export const wardCentreQuery = (wardId: number) =>
   queryOptions({
     queryKey: ['ward-centre', wardId],

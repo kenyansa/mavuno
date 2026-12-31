@@ -4,7 +4,8 @@ import type { Db } from '../../lib/db.ts';
 import { Refusal } from '../../lib/errors.ts';
 import { audit } from '../audit/index.ts';
 import { findProduct } from '../catalogue/index.ts';
-import { bookable, checkDates, lockListing } from './save.ts';
+import { lockListing } from './lock.ts';
+import { bookable, checkDates } from './save.ts';
 import { listings, type ListingRow } from './tables.ts';
 
 type Status = ListingRow['status'];

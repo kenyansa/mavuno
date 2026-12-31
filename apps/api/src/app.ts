@@ -11,6 +11,7 @@ import { handleErrors } from './lib/errors.ts';
 import { accountRoutes, checkAccess } from './modules/accounts/index.ts';
 import { catalogueRoutes } from './modules/catalogue/index.ts';
 import { diskPhotoStore, listingRoutes } from './modules/listings/index.ts';
+import { matchingRoutes } from './modules/matching/index.ts';
 import { farmRoutes, placesRoutes } from './modules/places/index.ts';
 
 export interface Services {
@@ -46,7 +47,9 @@ export async function buildApp({ db, config, logger }: Services): Promise<Fastif
   await app.register(farmRoutes, { db, prefix: '/api' });
   const keys = deriveKeys(config.SECRET_KEY);
   await app.register(catalogueRoutes, { db, keys, prefix: '/api' });
-  await app.register(listingRoutes, { db, photos: diskPhotoStore(config.PHOTO_FOLDER), prefix: '/api' });
+  const photos = diskPhotoStore(config.PHOTO_FOLDER);
+  await app.register(listingRoutes, { db, photos, prefix: '/api' });
+  await app.register(matchingRoutes, { db, photos, prefix: '/api' });
   await app.register(accountRoutes, {
     db,
     keys,
