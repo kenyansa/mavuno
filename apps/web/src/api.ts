@@ -41,6 +41,7 @@ async function call<Schema extends z.ZodType>(schema: Schema, method: string, ur
 export const api = {
   sendCode: (phone: string, language: Language) => call(z.null(), 'POST', '/auth/codes', { phone, language }),
   signIn: (phone: string, code: string) => call(signInResultSchema, 'POST', '/auth/sign-in', { phone, code }),
+  authenticator: (code: string) => call(meSchema, 'POST', '/auth/authenticator', { code }),
   register: (input: RegisterInput) => call(meSchema, 'POST', '/auth/register', input),
   signOut: () => call(z.null(), 'POST', '/auth/sign-out'),
   saveLanguage: (language: Language) => call(z.null(), 'PUT', '/me/language', { language }),

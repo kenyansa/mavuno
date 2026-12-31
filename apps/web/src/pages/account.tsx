@@ -19,14 +19,15 @@ export function Account() {
   if (!me) return <Navigate to="/sign-in" replace />;
 
   const roles = (['farmer', 'buyer'] as const).filter((role) => me.roles.includes(role));
+  const isStaff = roles.length === 0;
   const facts = [
-    { name: t('account.roles'), value: roles.map((role) => t(`account.${role}`)).join(', ') },
-    { name: t('account.place'), value: t('account.placeValue', me.place) },
+    { name: t('account.roles'), value: isStaff ? t('account.staffWork') : roles.map((role) => t(`account.${role}`)).join(', ') },
+    ...(isStaff ? [] : [{ name: t('account.place'), value: t('account.placeValue', me.place) }]),
     ...(me.businessName ? [{ name: t('account.business'), value: me.businessName }] : []),
   ];
   return (
     <Page title={t('account.title', { name: me.name })}>
-      <p>{t('account.next')}</p>
+      <p>{t(isStaff ? 'account.staff' : 'account.next')}</p>
       <dl className="my-8 divide-y divide-line/40 border-y border-line/40">
         {facts.map(({ name, value }) => (
           <div key={name} className="py-3 sm:flex">
