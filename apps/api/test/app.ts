@@ -52,8 +52,9 @@ export class Browser {
     this.#ip = ip;
   }
 
-  async call(method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, payload?: InjectOptions['payload']) {
+  async call(method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, payload?: InjectOptions['payload'], headers = {}) {
     const response = await this.#app.inject({
+      headers,
       method,
       url: `/api${url}`,
       ...(payload === undefined ? {} : { payload }),
@@ -66,6 +67,16 @@ export class Browser {
     }
     const body: unknown = response.body ? response.json() : null;
     return { status: response.statusCode, body, headers: response.headers };
+  }
+
+  /** A file, which is not JSON. */
+  async download(url: string) {
+    const response = await this.#app.inject({
+      url: `/api${url}`,
+      cookies: Object.fromEntries(this.cookies),
+      remoteAddress: this.#ip,
+    });
+    return { status: response.statusCode, body: response.rawPayload, headers: response.headers };
   }
 
   async getCode(phone: string, language: Language = 'en'): Promise<string> {

@@ -8,6 +8,8 @@ const schema = z.object({
   WEB_ORIGIN: z.url(),
   /** Where the fake SMS provider writes. The only provider until phase 4. */
   FAKE_SMS_FILE: z.string().default('var/sms.jsonl'),
+  /** Where farmers' photos are kept. */
+  PHOTO_FOLDER: z.string().default('../../var/photos'),
   PORT: z.coerce.number().int().default(4200),
   /** Addresses of the proxy in front of the API, such as `uniquelocal`. Wrong, and anyone can fake their own. */
   TRUST_PROXY: z.string().optional(),

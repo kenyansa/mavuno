@@ -9,6 +9,7 @@ import { useDay, useName, useWords } from '../../parts/names.ts';
 import { Page } from '../../parts/page.tsx';
 import { foundByApi, foundHere, NO_PROBLEMS } from '../../parts/problems.ts';
 import { NotFound } from '../not-found.tsx';
+import { Photos } from './photos.tsx';
 
 /** One harvest of the farmer's own: to check and publish, or to look after once buyers can see it. */
 export function Harvest() {
@@ -33,6 +34,7 @@ function Details({ listing }: { listing: MyListing }) {
       <p className="font-semibold">{t(`harvest.status.${listing.status}`)}</p>
       {listing.status === 'draft' && <p>{t('harvest.checkFirst')}</p>}
       <Facts listing={listing} />
+      <Photos key={listing.id} listing={listing} canChange={isOpen} />
       {isOpen && (
         <Link to={`/harvests/${listing.id}/change`} className={link}>
           {t('harvest.change')}

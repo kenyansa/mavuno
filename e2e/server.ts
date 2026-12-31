@@ -10,6 +10,8 @@ import { ENV_FILE, SMS_FILE } from './helpers.ts';
 const root = fileURLToPath(new URL('..', import.meta.url));
 mkdirSync(`${root}var`, { recursive: true });
 rmSync(SMS_FILE, { force: true });
+const photos = `${root}var/e2e-photos`;
+rmSync(photos, { recursive: true, force: true });
 
 // People get the built app, so that is what is tested.
 const run = (command: string, args: string[], env: Record<string, string> = {}): ChildProcess =>
@@ -26,6 +28,7 @@ const env = {
   SECRET_KEY: Buffer.alloc(32, 7).toString('base64'),
   WEB_ORIGIN: 'http://localhost:5190',
   FAKE_SMS_FILE: SMS_FILE,
+  PHOTO_FOLDER: photos,
   PORT: '4210',
   WEB_PORT: '5190',
 };

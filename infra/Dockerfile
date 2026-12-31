@@ -24,7 +24,7 @@ RUN npm ci --omit=dev --workspace @mavuno/api --workspace @mavuno/shared --no-au
 COPY packages/shared packages/shared
 COPY apps/api apps/api
 # A new volume copies the owner of this folder, so the worker can write to it without being root.
-RUN mkdir /data && chown node:node /data
+RUN mkdir /data /photos && chown node:node /data /photos
 ENV NODE_ENV=production
 USER node
 # Not through npm, which does not always pass on the signal to stop.

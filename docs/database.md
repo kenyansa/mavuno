@@ -507,7 +507,7 @@ Up to 5 photos for each listing.
 | `listing_id` | uuid | **FK** → `listings` |
 | `position` | smallint | 1 to 5 |
 | `storage_key` | text | **UK**: where the file is |
-| `content_hash` | bytea | Finds copied photos |
+| `content_hash` | bytea | A fingerprint of what the photo shows, to find copies |
 
 - **Unique:** (`listing_id`, `position`). With the 1 to 5 check, a sixth photo is impossible.
 - **Index:** `content_hash`, to flag copies (rule F8).
@@ -1157,7 +1157,7 @@ WHERE orders.reference = 'MV-7K3Q9';
 
 ## 11. Which phase creates what
 
-Built so far: everything in phase 0, and from phase 1 `staff_authenticators` and the catalogue (`products`, `varieties`, `units`, `product_interest`, `product_suggestions`), `farms` and `listings`.
+Built so far: everything in phases 0 and 1.
 
 | Phase | Tables |
 |---|---|
@@ -1468,6 +1468,17 @@ In the second, type the same two lines. It waits: `FOR UPDATE` locks the row unt
 Without the lock, both could read "2 left" and both sell 2. The lock makes them take turns, and the `CHECK` is there in case someone forgets the lock.
 
 **23. A fact that is copied on purpose.** `listings.unit_grams` is often the same as `units.grams`. Lesson 1 said to store a fact once, so why twice? Because they are two facts: what this kind of sack weighs **now**, and what it weighed **in this offer**. If an admin corrects the unit, offers already made must not change. In phase 3 the price is copied from the listing into each booking for the same reason.
+
+**24. "At most five", without counting.** A listing has many photos, but never more than five. No trigger is needed:
+
+```sql
+SELECT conname, pg_get_constraintdef(oid) FROM pg_constraint
+WHERE conrelid = 'listing_photos'::regclass ORDER BY conname;
+```
+
+`position` must be from 1 to 5, and (`listing_id`, `position`) is unique. So there are five places, and each holds one photo. A sixth has nowhere to go, even if six arrive at the same moment.
+
+The picture itself is a file, and the row only holds its name. Large files would make the database slow to copy and back up. The price: a file is not part of a transaction. So the code saves the file **before** the row and removes it **after** the row. If something fails half way, there may be a file without a row, which harms nobody, but never a row without its file.
 
 ### Check yourself
 

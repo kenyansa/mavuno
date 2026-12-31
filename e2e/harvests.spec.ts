@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import type { Product } from '../packages/shared/src/catalogue.ts';
 import { addDays, todayInKenya } from '../packages/shared/src/dates.ts';
 import { addFarm, expectAccessible, newPhone, signUp } from './helpers.ts';
 
@@ -70,4 +71,34 @@ test('a farmer lists 40 sacks, one question at a time', async ({ page }) => {
   await page.getByRole('button', { name: 'Confirm harvest' }).click();
   await expect(page.getByText('Confirmed. Buyers can book all of it.')).toBeVisible();
   await expect(page.getByText('38 × 90 kg sack')).toHaveCount(2);
+});
+
+test('a farmer adds photos to a listing, and removes one', async ({ page }) => {
+  await signUp(page, newPhone());
+  await addFarm(page);
+  // The questions have their own test, so this listing is made directly.
+  const [farm] = (await (await page.request.get('/api/me/farms')).json()) as { id: string }[];
+  const products = (await (await page.request.get('/api/products')).json()) as Product[];
+  const matoke = products.find((product) => product.slug === 'matoke');
+  const today = todayInKenya();
+  const made = await page.request.post('/api/me/listings', {
+    data: {
+      farmId: farm?.id, productId: matoke?.id, varietyId: null, varietyNote: null, unitId: matoke?.units[0]?.id, unitGrams: 25_000,
+      pricePerUnitCents: 50_000, quantity: 10, harvestFrom: today, harvestTo: today, lastPickupDate: today,
+      answers: { bunch_size: 'large' }, notes: null,
+    },
+  });
+  await page.goto(`/harvests/${((await made.json()) as { id: string }).id}`);
+
+  const picker = page.getByLabel('Add photos');
+  await picker.setInputFiles({ name: 'notes.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('not a picture') });
+  await expect(page.getByText('We could not read that photo.')).toBeVisible();
+  // The app's own icons are pictures too.
+  await picker.setInputFiles(['apps/web/public/icon-192.png', 'apps/web/public/icon-512.png']);
+  const photos = page.getByRole('img', { name: /^Photo/ });
+  await expect(photos).toHaveCount(2);
+  await expect.poll(() => photos.first().evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Remove photo 1' }).click();
+  await expect(photos).toHaveCount(1);
 });

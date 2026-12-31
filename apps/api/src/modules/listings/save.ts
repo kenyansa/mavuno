@@ -5,7 +5,7 @@ import { brokenConstraint, Refusal } from '../../lib/errors.ts';
 import { readSettings } from '../admin/index.ts';
 import { audit } from '../audit/index.ts';
 import { allProducts, findProduct } from '../catalogue/index.ts';
-import { listings, type ListingRow } from './tables.ts';
+import { listingPhotos, listings, type ListingRow } from './tables.ts';
 
 function namesFor(row: ListingRow, product: Product | undefined): MyListing['names'] {
   const unit = product?.units.find((one) => one.id === row.unitId);
@@ -17,9 +17,16 @@ function namesFor(row: ListingRow, product: Product | undefined): MyListing['nam
 async function readListings(db: Db, which: SQL | undefined): Promise<MyListing[]> {
   const { harvest_confirm_days_before: days } = await readSettings(db, 'harvest_confirm_days_before');
   const rows = await db.select().from(listings).where(which).orderBy(desc(listings.id)).limit(200);
+  const ids = rows.map((row) => row.id);
+  const photos = await db
+    .select({ id: listingPhotos.id, listingId: listingPhotos.listingId })
+    .from(listingPhotos)
+    .where(inArray(listingPhotos.listingId, ids))
+    .orderBy(listingPhotos.position);
   const products = new Map((await allProducts(db)).map((product) => [product.id, product]));
   return rows.map((row) => ({
     ...row,
+    photoIds: photos.filter((photo) => photo.listingId === row.id).map((photo) => photo.id),
     names: namesFor(row, products.get(row.productId)),
     harvestConfirmed: row.harvestConfirmedAt !== null,
     confirmFrom: addDays(row.harvestFrom, -days),

@@ -36,12 +36,19 @@ export class ApiFailure extends Error {
   }
 }
 
+function contentOf(body: unknown): RequestInit {
+  if (body === undefined) return {};
+  // A photo goes as it is, and names its own type.
+  if (body instanceof Blob) return { body };
+  return { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) };
+}
+
 async function call<Schema extends z.ZodType>(schema: Schema, method: string, url: string, body?: unknown): Promise<z.output<Schema>> {
   let response: Response;
   try {
     response = await fetch(`/api${url}`, {
       method,
-      ...(body === undefined ? {} : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
+      ...contentOf(body),
     });
   } catch {
     throw new ApiFailure('offline');
@@ -71,6 +78,13 @@ export const api = {
   publishListing: (id: string) => call(z.null(), 'POST', `/me/listings/${id}/publish`, { declared: true }),
   confirmHarvest: (id: string, input: ConfirmHarvest) => call(z.null(), 'POST', `/me/listings/${id}/confirm`, input),
   withdrawListing: (id: string) => call(z.null(), 'POST', `/me/listings/${id}/withdraw`),
+  addPhoto: (listingId: string, photo: Blob) =>
+    call(z.object({ id: z.string() }), 'POST', `/me/listings/${listingId}/photos`, photo).catch((error: unknown) => {
+      // Too large, or of a type we do not take: for the farmer it is all "try another photo".
+      if (error instanceof ApiFailure && error.code === 'invalid_input') throw new ApiFailure('photo_unreadable');
+      throw error;
+    }),
+  removePhoto: (listingId: string, id: string) => call(z.null(), 'DELETE', `/me/listings/${listingId}/photos/${id}`),
   signOut: () => call(z.null(), 'POST', '/auth/sign-out'),
   saveLanguage: (language: Language) => call(z.null(), 'PUT', '/me/language', { language }),
 };

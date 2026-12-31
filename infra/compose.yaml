@@ -24,6 +24,7 @@ x-api: &api
     # Caddy, on Docker's private network. Nothing else can reach the API.
     TRUST_PROXY: uniquelocal
     FAKE_SMS_FILE: /data/sms.jsonl
+    PHOTO_FOLDER: /photos
 
 services:
   db:
@@ -60,6 +61,7 @@ services:
 
   api:
     <<: *api
+    volumes: [photos:/photos]
     depends_on:
       migrate: { condition: service_completed_successfully }
     healthcheck:
@@ -88,3 +90,4 @@ services:
 volumes:
   db:
   sms:
+  photos:

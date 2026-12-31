@@ -23,6 +23,8 @@ export const ERROR_CODES = [
   'listing_not_open',
   'quantity_promised',
   'too_early_to_confirm',
+  'too_many_photos',
+  'photo_unreadable',
   'already_decided',
   'name_taken',
   'product_needs_unit',
