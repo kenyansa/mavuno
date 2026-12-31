@@ -1,0 +1,68 @@
+import { centsPerKg, formatCents, type ListingPage } from '@mavuno/shared';
+import { useQuery } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
+import { useParams, useSearchParams } from 'react-router';
+import { ApiFailure, listingQuery } from '../../api.ts';
+import { FactList, useAnswers, type Fact } from '../../parts/facts.tsx';
+import { Failure } from '../../parts/form.tsx';
+import { useDay, useDistance, useName } from '../../parts/names.ts';
+import { Page } from '../../parts/page.tsx';
+import { NotFound } from '../not-found.tsx';
+
+/** One harvest, as a buyer sees it. */
+export function Listing() {
+  const { t } = useTranslation();
+  const { id = '' } = useParams();
+  const [asked] = useSearchParams();
+  const { data: listing, error } = useQuery(listingQuery(id, asked.get('wardId')));
+  if (error instanceof ApiFailure && (error.code === 'not_found' || error.code === 'invalid_input')) return <NotFound />;
+  if (error) return <Page title={t('search.title')}><Failure error={error} /></Page>;
+  if (!listing) return <p className="mx-auto max-w-xl px-4 py-8">{t('loading')}</p>;
+  return <Details listing={listing} />;
+}
+
+function Details({ listing }: { listing: ListingPage }) {
+  const { t } = useTranslation();
+  const name = useName();
+  const day = useDay();
+  const answers = useAnswers(listing.productId, listing.answers);
+  const { product, variety, unit } = listing.names;
+  const free = `${listing.quantityFree.toLocaleString('en-KE')} × ${name(unit)}`;
+  const distance = useDistance();
+  const away = listing.distanceKm === null ? '' : `. ${distance(listing.distanceKm)}`;
+  const facts: Fact[] = [
+    ...(variety ? [[t('harvest.variety'), listing.varietyNote ?? name(variety)] satisfies Fact] : []),
+    [t('harvest.pricePerUnit'), `${formatCents(listing.pricePerUnitCents)} (${t('search.perKg', { price: formatCents(centsPerKg(listing.pricePerUnitCents, listing.unitGrams)) })})`],
+    [t('listing.free'), listing.harvestConfirmed ? free : `${free}. ${t('listing.more')}`],
+    [t('harvest.weight'), `${listing.unitGrams / 1000} kg`],
+    ...answers,
+    [t('listing.when'), `${day(listing.harvestFrom)} – ${day(listing.harvestTo)}`],
+    [t('harvest.lastDay'), day(listing.lastPickupDate)],
+    [t('listing.place'), t('listing.placeValue', listing.place) + away],
+    [t('listing.farmer'), t(`listing.trust.${listing.trustLevel}`) + (listing.farmVerified ? `. ${t('listing.farmVerified')}` : '')],
+    ...(listing.notes ? [[t('harvest.notes'), listing.notes] satisfies Fact] : []),
+  ];
+  return (
+    <Page title={name(product)}>
+      {listing.tooFar && (
+        <p className="mt-4 rounded-md border-2 border-alert bg-white px-4 py-3 font-semibold text-alert">{t('listing.tooFar')}</p>
+      )}
+      {listing.photoIds.length > 0 && (
+        <ul className="mt-4 grid grid-cols-2 gap-4">
+          {listing.photoIds.map((id, index) => (
+            <li key={id}>
+              <img
+                src={`/api/listings/${listing.id}/photos/${id}`}
+                alt={t('photo.alt', { number: index + 1 })}
+                className="aspect-square w-full rounded-md border border-line object-cover"
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+      <FactList facts={facts} />
+      <p>{t('listing.private')}</p>
+      <p className="mt-2 text-soft">{t('listing.booking')}</p>
+    </Page>
+  );
+}

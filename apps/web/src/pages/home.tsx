@@ -18,12 +18,20 @@ export function Home() {
         <div className="relative mx-auto max-w-5xl px-4 pt-12 pb-40 sm:pt-20 sm:pb-52">
           <h1 className="max-w-2xl text-4xl leading-tight font-bold tracking-tight text-balance sm:text-6xl">{t('home.title')}</h1>
           <p className="mt-5 max-w-xl text-xl">{t('home.lead')}</p>
-          <Link
-            to={me ? '/account' : '/sign-in'}
-            className="mt-8 inline-flex min-h-12 items-center rounded-md bg-maize px-6 py-3 font-semibold text-ink hover:bg-white"
-          >
-            {me ? t('nav.account') : t('home.start')}
-          </Link>
+          <p className="mt-8 flex flex-wrap gap-4">
+            <Link
+              to="/search"
+              className="inline-flex min-h-12 items-center rounded-md bg-maize px-6 py-3 font-semibold text-ink hover:bg-white"
+            >
+              {t('search.title')}
+            </Link>
+            <Link
+              to={me ? '/account' : '/sign-in'}
+              className="inline-flex min-h-12 items-center rounded-md border-2 border-white px-6 py-3 font-semibold hover:bg-leaf-dark"
+            >
+              {me ? t('nav.account') : t('home.start')}
+            </Link>
+          </p>
         </div>
       </section>
       <section className="mx-auto max-w-5xl px-4 py-12">

@@ -1,11 +1,12 @@
-import { confirmHarvestSchema, formatCents, todayInKenya, type ConfirmHarvest, type MyListing } from '@mavuno/shared';
+import { confirmHarvestSchema, formatCents, isWaitingToBeConfirmed, todayInKenya, type ConfirmHarvest, type MyListing } from '@mavuno/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type SubmitEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
-import { api, farmsQuery, listingsQuery, productsQuery } from '../../api.ts';
+import { api, farmsQuery, listingsQuery } from '../../api.ts';
+import { FactList, useAnswers, type Fact } from '../../parts/facts.tsx';
 import { Failure, Field, FieldError, focusFirstError, inputStyle, Submit, TextButton, typedIn } from '../../parts/form.tsx';
-import { useDay, useName, useWords } from '../../parts/names.ts';
+import { useDay, useName } from '../../parts/names.ts';
 import { Page } from '../../parts/page.tsx';
 import { foundByApi, foundHere, NO_PROBLEMS } from '../../parts/problems.ts';
 import { NotFound } from '../not-found.tsx';
@@ -33,6 +34,9 @@ function Details({ listing }: { listing: MyListing }) {
     <Page title={name(listing.names.product)}>
       <p className="font-semibold">{t(`harvest.status.${listing.status}`)}</p>
       {listing.status === 'draft' && <p>{t('harvest.checkFirst')}</p>}
+      {listing.status === 'active' && isWaitingToBeConfirmed(listing, todayInKenya()) && (
+        <p className="mt-4 rounded-md border-2 border-alert bg-white px-4 py-3 font-semibold">{t('harvest.waiting')}</p>
+      )}
       <Facts listing={listing} />
       <Photos key={listing.id} listing={listing} canChange={isOpen} />
       {isOpen && (
@@ -54,17 +58,15 @@ function Details({ listing }: { listing: MyListing }) {
 function Facts({ listing }: { listing: MyListing }) {
   const { t } = useTranslation();
   const name = useName();
-  const words = useWords();
   const day = useDay();
   const { data: farms } = useQuery(farmsQuery);
-  const { data: products } = useQuery(productsQuery);
   const farm = farms?.find((one) => one.id === listing.farmId);
-  const questions = products?.find((one) => one.id === listing.productId)?.questions ?? [];
+  const answers = useAnswers(listing.productId, listing.answers);
   const count = (quantity: number) => `${quantity.toLocaleString('en-KE')} × ${name(listing.names.unit)}`;
 
-  const facts: [string, string][] = [
+  const facts: Fact[] = [
     ...(listing.names.variety
-      ? [[t('harvest.variety'), listing.varietyNote ?? name(listing.names.variety)] satisfies [string, string]]
+      ? [[t('harvest.variety'), listing.varietyNote ?? name(listing.names.variety)] satisfies Fact]
       : []),
     [t('harvest.expected'), count(listing.quantityEstimated)],
     [
@@ -73,30 +75,13 @@ function Facts({ listing }: { listing: MyListing }) {
     ],
     [t('harvest.weight'), `${listing.unitGrams / 1000} kg`],
     [t('harvest.pricePerUnit'), formatCents(listing.pricePerUnitCents)],
-    ...questions.flatMap((question): [string, string][] => {
-      const answer = listing.answers[question.key];
-      if (answer === undefined) return [];
-      if (question.type === 'choice') {
-        const option = question.options.find((one) => one.value === answer);
-        return [[words(question), option ? words(option) : String(answer)]];
-      }
-      return [[words(question), question.type === 'date' ? day(String(answer)) : String(answer)]];
-    }),
+    ...answers,
     [t('harvest.when'), `${day(listing.harvestFrom)} – ${day(listing.harvestTo)}`],
     [t('harvest.lastDay'), day(listing.lastPickupDate)],
-    ...(farm ? [[t('harvest.farm'), farm.name ?? t('farm.unnamed', farm.place)] satisfies [string, string]] : []),
-    ...(listing.notes ? [[t('harvest.notes'), listing.notes] satisfies [string, string]] : []),
+    ...(farm ? [[t('harvest.farm'), farm.name ?? t('farm.unnamed', farm.place)] satisfies Fact] : []),
+    ...(listing.notes ? [[t('harvest.notes'), listing.notes] satisfies Fact] : []),
   ];
-  return (
-    <dl className="my-6 divide-y divide-line/40 border-y border-line/40">
-      {facts.map(([title, value]) => (
-        <div key={title} className="py-3">
-          <dt className="text-base text-soft">{title}</dt>
-          <dd className="font-semibold break-words">{value}</dd>
-        </div>
-      ))}
-    </dl>
-  );
+  return <FactList facts={facts} />;
 }
 
 /** Sends a change, then reads the listings again, also after a refusal: something else may have changed. */

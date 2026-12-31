@@ -32,6 +32,9 @@ export function Layout() {
       <footer className="border-t border-line/40 text-base text-soft">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-6 px-4 py-4">
           <p className="mr-auto">{t('demo')}</p>
+          <Link to="/search" className={`${link} text-leaf`}>
+            {t('search.title')}
+          </Link>
           <Link to="/products" className={`${link} text-leaf`}>
             {t('nav.products')}
           </Link>

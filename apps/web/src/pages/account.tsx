@@ -37,6 +37,7 @@ export function Account() {
                 { to: '/harvests', text: t('harvest.list') },
                 { to: '/farms', text: t('farm.list') },
               ] : []),
+          { to: '/search', text: t('search.title') },
           { to: '/products', text: t('nav.products') },
         ];
   return (
