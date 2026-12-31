@@ -1,7 +1,7 @@
 import { LISTING_STATUSES, type Answers } from '@mavuno/shared';
 import { sql } from 'drizzle-orm';
-import { bigint, date, integer, jsonb, pgTable, text, uuid } from 'drizzle-orm/pg-core';
-import { time } from '../../lib/columns.ts';
+import { bigint, date, integer, jsonb, pgTable, smallint, text, uuid } from 'drizzle-orm/pg-core';
+import { bytea, time } from '../../lib/columns.ts';
 
 export const listings = pgTable('listings', {
   id: uuid().primaryKey().default(sql`uuidv7()`),
@@ -27,3 +27,11 @@ export const listings = pgTable('listings', {
   status: text({ enum: LISTING_STATUSES }).notNull().default('draft'),
 });
 export type ListingRow = typeof listings.$inferSelect;
+
+export const listingPhotos = pgTable('listing_photos', {
+  id: uuid().primaryKey().default(sql`uuidv7()`),
+  listingId: uuid('listing_id').notNull(),
+  position: smallint().notNull(),
+  storageKey: text('storage_key').notNull(),
+  contentHash: bytea('content_hash').notNull(),
+});

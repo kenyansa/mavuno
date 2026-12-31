@@ -5,6 +5,9 @@ import { daySchema } from './dates.ts';
 
 export const LISTING_STATUSES = ['draft', 'active', 'closed', 'expired', 'withdrawn', 'suspended'] as const;
 
+/** Also a rule in the database. */
+export const MAX_PHOTOS = 5;
+
 export const MAX_QUANTITY = 1_000_000;
 const quantity = z.number().int().min(1).max(MAX_QUANTITY);
 const id = z.number().int().min(1).max(2_147_483_647);
@@ -68,6 +71,8 @@ export const myListingSchema = z.object({
   confirmFrom: daySchema,
   answers: answersSchema,
   notes: z.string().nullable(),
+  /** In the order they are shown. */
+  photoIds: z.array(z.uuid()),
 });
 export type MyListing = z.infer<typeof myListingSchema>;
 
