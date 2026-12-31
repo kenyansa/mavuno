@@ -245,6 +245,7 @@ export const en = {
     notEnough: 'Together they have {{quantity}} of the {{asked}} × {{unit}} you need. We found no larger group.',
     total: 'Total for the produce',
     days: 'You can collect all of it between {{from}} and {{to}}.',
+    oneDay: 'You can collect all of it on {{day}}.',
     noDays: 'No day suits all of them, so you would collect more than once.',
   },
   listing: {

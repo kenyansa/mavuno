@@ -247,6 +247,7 @@ export const sw: Words = {
     notEnough: 'Kwa pamoja wana {{quantity}} kati ya {{asked}} × {{unit}} unazohitaji. Hatukupata kundi kubwa zaidi.',
     total: 'Jumla ya bei ya mazao',
     days: 'Unaweza kuchukua yote kati ya {{from}} na {{to}}.',
+    oneDay: 'Unaweza kuchukua yote tarehe {{day}}.',
     noDays: 'Hakuna siku inayowafaa wote, kwa hiyo utachukua zaidi ya mara moja.',
   },
   listing: {

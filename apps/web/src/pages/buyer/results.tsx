@@ -96,7 +96,11 @@ function Together({ group, asked, unit, wardId }: { group: Group; asked: number;
         <span>{formatCents(group.totalCents)}</span>
       </p>
       <p className="mt-2">
-        {group.days ? t('group.days', { from: day(group.days.from), to: day(group.days.to) }) : t('group.noDays')}
+        {!group.days
+          ? t('group.noDays')
+          : group.days.from === group.days.to
+            ? t('group.oneDay', { day: day(group.days.from) })
+            : t('group.days', { from: day(group.days.from), to: day(group.days.to) })}
       </p>
     </section>
   );
