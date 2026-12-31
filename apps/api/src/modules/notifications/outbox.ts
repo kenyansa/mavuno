@@ -56,8 +56,10 @@ export async function deliverMessages(
     )
     .returning();
 
+  // Postgres gives them back in any order. IDs grow with time, so this sends the oldest first.
+  const oldestFirst = taken.toSorted((a, b) => (a.id < b.id ? -1 : 1));
   await Promise.all(
-    taken.map(async (message) => {
+    oldestFirst.map(async (message) => {
       // Only if nobody else has taken it since.
       const finish = (change: Partial<typeof messagesOut.$inferInsert> | { nextAttemptAt: unknown }) =>
         db

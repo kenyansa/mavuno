@@ -53,6 +53,20 @@ test('the same event sends one SMS, however many workers there are', async () =>
   expect(await row('once')).toMatchObject({ status: 'sent', attempts: 1, secret: null });
 });
 
+test('what happened first is told first', async () => {
+  for (const code of ['1', '2', '3']) await queueMessage(db, testKeys, { ...message(`order-${code}`), secret: { code: `00000${code}` } });
+  // The newest has waited longest for its turn, so Postgres finds it first.
+  await owner.query(`UPDATE messages_out SET next_attempt_at = now() - right(event_key, 1)::int * interval '1 minute' WHERE event_key LIKE 'order-%'`);
+  const sent: (string | undefined)[] = [];
+  await deliver({
+    send: async (sms) => {
+      sent.push(/\d{6}/.exec(sms.text)?.[0]);
+      return crypto.randomUUID();
+    },
+  });
+  expect(sent).toEqual(['000001', '000002', '000003']);
+});
+
 test('a failure is tried again later, and given up after five tries', async () => {
   await queueMessage(db, testKeys, message('failing'));
   for (let attempt = 1; attempt <= 5; attempt += 1) {
