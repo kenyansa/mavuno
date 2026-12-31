@@ -6,6 +6,7 @@ import { Link, Navigate, useSearchParams } from 'react-router';
 import { productsQuery, searchQuery, wardCentreQuery, wardQuery } from '../../api.ts';
 import { Failure, TextButton } from '../../parts/form.tsx';
 import { useDay, useDistance, useName } from '../../parts/names.ts';
+import { bigLink, orderLink } from '../../parts/order-link.ts';
 import { Page } from '../../parts/page.tsx';
 import type { Spot } from '../../parts/places-map.tsx';
 
@@ -140,6 +141,11 @@ function Together({ group, asked, unit, wardId }: { group: Group; asked: number;
             ? t('group.oneDay', { day: day(group.days.from) })
             : t('group.days', { from: day(group.days.from), to: day(group.days.to) })}
       </p>
+      {group.days && (
+        <Link to={orderLink(wardId, group.parts.map(({ match, units }) => ({ listingId: match.id, quantity: units })))} className={bigLink}>
+          {t('order.fromGroup')}
+        </Link>
+      )}
     </section>
   );
 }

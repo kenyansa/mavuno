@@ -8,8 +8,12 @@ import { AdminProduct } from './pages/admin/product.tsx';
 import { AdminProducts } from './pages/admin/products.tsx';
 import { Suggestions } from './pages/admin/suggestions.tsx';
 import { Listing } from './pages/buyer/listing.tsx';
+import { Order } from './pages/buyer/order.tsx';
+import { OrderForm } from './pages/buyer/order-form.tsx';
+import { Orders } from './pages/buyer/orders.tsx';
 import { Results } from './pages/buyer/results.tsx';
 import { SearchForm } from './pages/buyer/search-form.tsx';
+import { Bookings } from './pages/farmer/bookings.tsx';
 import { EditFarm } from './pages/farmer/farm.tsx';
 import { Farms } from './pages/farmer/farms.tsx';
 import { EditHarvest } from './pages/farmer/harvest-form.tsx';
@@ -52,6 +56,10 @@ createRoot(root).render(
             <Route path="harvests/new" element={<EditHarvest />} />
             <Route path="harvests/:id" element={<Harvest />} />
             <Route path="harvests/:id/change" element={<EditHarvest />} />
+            <Route path="orders" element={<Orders />} />
+            <Route path="orders/new" element={<OrderForm />} />
+            <Route path="orders/:id" element={<Order />} />
+            <Route path="bookings" element={<Bookings />} />
             <Route path="harvest-map" element={<HarvestMapPage />} />
             <Route path="search" element={<SearchForm />} />
             <Route path="search/results" element={<Results />} />

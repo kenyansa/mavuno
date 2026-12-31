@@ -1,4 +1,4 @@
-import { answerLotSchema, bookingSchema, orderSchema, placeOrderSchema } from '@mavuno/shared';
+import { answerLotSchema, bookingSchema, orderSchema, orderTermsSchema, placeOrderSchema } from '@mavuno/shared';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { signedIn } from '../../lib/access.ts';
@@ -6,7 +6,7 @@ import type { Keys } from '../../lib/crypto.ts';
 import type { Db } from '../../lib/db.ts';
 import { answerLot, cancelOrder } from './answer.ts';
 import { placeOrder } from './place.ts';
-import { myBookings, myOrder, myOrders } from './read.ts';
+import { myBookings, myOrder, myOrders, orderTerms } from './read.ts';
 
 const buyer = { access: ['buyer'] } as const;
 const farmer = { access: ['farmer'] } as const;
@@ -19,6 +19,8 @@ export const orderRoutes: FastifyPluginAsyncZod<{ db: Db; keys: Keys }> = async 
     { config: buyer, schema: { body: placeOrderSchema, response: { 201: z.object({ id: z.uuid() }) } } },
     async (request, reply) => reply.status(201).send({ id: await placeOrder(db, keys, signedIn(request.user).id, request.body) }),
   );
+
+  app.get('/order-terms', { config: buyer, schema: { response: { 200: orderTermsSchema } } }, () => orderTerms(db));
 
   app.get('/me/orders', { config: buyer, schema: { response: { 200: z.array(orderSchema) } } }, (request) =>
     myOrders(db, signedIn(request.user).id),

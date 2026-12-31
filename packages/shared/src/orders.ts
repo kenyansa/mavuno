@@ -82,6 +82,16 @@ export const placeOrderSchema = z.object({
 });
 export type PlaceOrder = z.output<typeof placeOrderSchema>;
 
+/** What an order costs and how much time there is, to show before ordering. */
+export const orderTermsSchema = z.object({
+  feeRateBps: z.number().int(),
+  feeMinimumCents: z.number().int(),
+  depositRateBps: z.number().int(),
+  answerHours: z.number().int(),
+  paymentMinutes: z.number().int(),
+});
+export type OrderTerms = z.infer<typeof orderTermsSchema>;
+
 export const answerLotSchema = z.object({ accept: z.boolean() });
 
 const cents = z.number().int();

@@ -1,7 +1,8 @@
-import { orderStage, valueOf, type Booking, type Lot, type Order } from '@mavuno/shared';
+import { orderStage, valueOf, type Booking, type Lot, type Order, type OrderTerms } from '@mavuno/shared';
 import { and, asc, desc, eq, getTableColumns, inArray } from 'drizzle-orm';
 import type { Db } from '../../lib/db.ts';
 import { Refusal } from '../../lib/errors.ts';
+import { readSettings } from '../admin/index.ts';
 import { describeListings } from '../listings/index.ts';
 import { farmPlaces } from '../places/index.ts';
 import { lots, orders, type LotRow, type OrderRow } from './tables.ts';
@@ -57,6 +58,19 @@ async function readOrders(db: Db, rows: OrderRow[]): Promise<Order[]> {
       lots: own.map((one) => one.lot),
     };
   });
+}
+
+export async function orderTerms(db: Db): Promise<OrderTerms> {
+  const settings = await readSettings(
+    db, 'booking_fee_bps', 'booking_fee_min_cents', 'deposit_bps', 'farmer_answer_hours', 'payment_minutes',
+  );
+  return {
+    feeRateBps: settings.booking_fee_bps,
+    feeMinimumCents: settings.booking_fee_min_cents,
+    depositRateBps: settings.deposit_bps,
+    answerHours: settings.farmer_answer_hours,
+    paymentMinutes: settings.payment_minutes,
+  };
 }
 
 export const myOrders = async (db: Db, buyerId: string): Promise<Order[]> =>

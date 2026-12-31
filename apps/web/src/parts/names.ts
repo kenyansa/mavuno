@@ -1,3 +1,4 @@
+import { clockInKenya } from '@mavuno/shared';
 import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -30,6 +31,12 @@ export function useDay(): (day: string) => string {
   // The day has no time zone, so both sides use the same one.
   const format = new Intl.DateTimeFormat(i18n.language === 'sw' ? 'sw-KE' : 'en-KE', { dateStyle: 'medium', timeZone: 'UTC' });
   return (day) => format.format(new Date(`${day}T00:00:00Z`));
+}
+
+/** A moment on the clock in Kenya, such as "12 Jan, 09:00". */
+export function useClock(): (moment: string) => string {
+  const { i18n } = useTranslation();
+  return (moment) => clockInKenya(moment, i18n.language === 'sw' ? 'sw' : 'en');
 }
 
 /** How far away something is, from the centre of one ward to the centre of another. */

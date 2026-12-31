@@ -1,11 +1,13 @@
 import { centsPerKg, formatCents, type ListingPage } from '@mavuno/shared';
 import { useQuery } from '@tanstack/react-query';
+import { useState, type SubmitEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useParams, useSearchParams } from 'react-router';
+import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { ApiFailure, listingQuery } from '../../api.ts';
 import { FactList, useAnswers, type Fact } from '../../parts/facts.tsx';
-import { Failure } from '../../parts/form.tsx';
+import { Failure, Field, focusFirstError, inputStyle, Submit, typedIn } from '../../parts/form.tsx';
 import { useDay, useDistance, useName } from '../../parts/names.ts';
+import { orderLink } from '../../parts/order-link.ts';
 import { Page } from '../../parts/page.tsx';
 import { NotFound } from '../not-found.tsx';
 
@@ -62,7 +64,37 @@ function Details({ listing }: { listing: ListingPage }) {
       )}
       <FactList facts={facts} />
       <p>{t('listing.private')}</p>
-      <p className="mt-2 text-soft">{t('listing.booking')}</p>
+      {!listing.tooFar && <Book listing={listing} />}
     </Page>
+  );
+}
+
+/** How much, and then on to the order. Without a place in the address, it goes to the ward of the harvest itself. */
+function Book({ listing }: { listing: ListingPage }) {
+  const { t } = useTranslation();
+  const name = useName();
+  const navigate = useNavigate();
+  const [asked] = useSearchParams();
+  const [wrong, setWrong] = useState(false);
+  function submit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const quantity = Number(typedIn(form, 'quantity').replaceAll(',', ''));
+    const ok = Number.isInteger(quantity) && quantity >= 1 && quantity <= listing.quantityFree;
+    setWrong(!ok);
+    if (!ok) return focusFirstError(form);
+    const wardId = Number(asked.get('wardId')) || listing.place.wardId;
+    void navigate(orderLink(wardId, [{ listingId: listing.id, quantity }]));
+  }
+  return (
+    <form onSubmit={submit} noValidate>
+      <Field
+        label={t('order.howMany', { unit: name(listing.names.unit) })}
+        error={wrong ? t('order.quantityWrong', { most: listing.quantityFree.toLocaleString('en-KE') }) : undefined}
+      >
+        {(props) => <input {...props} name="quantity" inputMode="numeric" className={inputStyle} />}
+      </Field>
+      <Submit busy={false}>{t('order.start')}</Submit>
+    </form>
   );
 }
