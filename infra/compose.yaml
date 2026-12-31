@@ -1,0 +1,27 @@
+name: mavuno
+
+services:
+  db:
+    image: postgis/postgis:18-3.6-alpine
+    restart: unless-stopped
+    shm_size: 128m
+    ports: ["127.0.0.1:${DB_PORT}:5432"]
+    volumes:
+      - db:/var/lib/postgresql
+      # After the image's own 10_postgis.sh.
+      - ./db/init.sql:/docker-entrypoint-initdb.d/20_mavuno.sql:ro
+    environment:
+      POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD:?}
+      DB_OWNER_PASSWORD: ${DB_OWNER_PASSWORD}
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD}
+    healthcheck:
+      # Over the network, which opens only once init.sql has finished.
+      test: pg_isready -h 127.0.0.1 -U postgres -d mavuno
+      interval: 3s
+      retries: 40
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }
+
+volumes:
+  db:
