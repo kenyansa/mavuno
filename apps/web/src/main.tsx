@@ -4,8 +4,12 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Route, Routes } from 'react-router';
 import { Account } from './pages/account.tsx';
+import { AdminProduct } from './pages/admin/product.tsx';
+import { AdminProducts } from './pages/admin/products.tsx';
+import { Suggestions } from './pages/admin/suggestions.tsx';
 import { Home } from './pages/home.tsx';
 import { NotFound } from './pages/not-found.tsx';
+import { Products } from './pages/products.tsx';
 import { Rules } from './pages/rules.tsx';
 import { SignIn } from './pages/sign-in.tsx';
 import { SignUp } from './pages/sign-up.tsx';
@@ -28,6 +32,10 @@ createRoot(root).render(
             <Route path="sign-in" element={<SignIn />} />
             <Route path="sign-up" element={<SignUp />} />
             <Route path="account" element={<Account />} />
+            <Route path="products" element={<Products />} />
+            <Route path="admin/products" element={<AdminProducts />} />
+            <Route path="admin/products/:id" element={<AdminProduct />} />
+            <Route path="admin/suggestions" element={<Suggestions />} />
             <Route path="rules" element={<Rules />} />
             <Route path="*" element={<NotFound />} />
           </Route>

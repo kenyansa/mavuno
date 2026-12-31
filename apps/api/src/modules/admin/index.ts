@@ -16,6 +16,7 @@ const schemas = {
   staff_sign_in_minutes: count,
   staff_session_hours: count,
   message_tries: count,
+  pending_suggestions_per_user: count,
 };
 
 type Settings = { [Key in keyof typeof schemas]: z.infer<(typeof schemas)[Key]> };

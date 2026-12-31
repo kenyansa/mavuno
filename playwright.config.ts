@@ -8,7 +8,11 @@ export default defineConfig({
   reporter: 'list',
   // Few enough for a small computer.
   workers: 2,
-  use: { baseURL: 'http://localhost:5190', trace: 'retain-on-failure' },
+  use: {
+    baseURL: 'http://localhost:5190',
+    // Recording takes as long as the test itself. On your own computer, add "--trace on" when you need it.
+    trace: process.env.CI ? 'retain-on-failure' : 'off',
+  },
   projects: [
     { name: 'computer', use: { ...devices['Desktop Chrome'], locale: 'en-KE' } },
     { name: 'phone', use: { ...devices['Pixel 7'], locale: 'en-KE' } },

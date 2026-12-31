@@ -3,6 +3,7 @@ import { z } from 'zod';
 /** Each has a message in every language in the web app. */
 export const ERROR_CODES = [
   'invalid_input',
+  'contact_details',
   'not_found',
   'server_error',
   'not_signed_in',
@@ -14,6 +15,10 @@ export const ERROR_CODES = [
   'phone_taken',
   'email_taken',
   'account_blocked',
+  'too_many_suggestions',
+  'already_decided',
+  'name_taken',
+  'product_needs_unit',
   'authenticator_wrong',
   'authenticator_expired',
 ] as const;

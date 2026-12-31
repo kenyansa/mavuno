@@ -66,3 +66,16 @@ function fromBase32(text: string): Buffer {
   const bits = Array.from(text, (letter) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(letter).toString(2).padStart(5, '0')).join('');
   return Buffer.from((bits.match(/.{8}/g) ?? []).map((byte) => parseInt(byte, 2)));
 }
+
+/** Signs up a new farmer in English, as far as their account page. */
+export async function signUp(page: Page, phone: string) {
+  await enterSmsCode(page, phone);
+  await page.getByLabel('Sell what I grow').check();
+  await page.getByLabel('Your name', { exact: true }).fill('Wanjiru Mfano');
+  await page.getByLabel('County', { exact: true }).selectOption('Makueni');
+  await page.getByLabel('Constituency', { exact: true }).selectOption('Mbooni');
+  await page.getByLabel('Ward', { exact: true }).selectOption('Tulimani');
+  await page.getByRole('checkbox', { name: /I accept the/ }).check();
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByRole('heading', { name: 'Welcome, Wanjiru Mfano' })).toBeVisible();
+}

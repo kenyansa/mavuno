@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { optionalPublicText, publicText } from './contacts.ts';
 import { phoneSchema } from './phone.ts';
 import { ROLES, TRADER_ROLES } from './roles.ts';
 
@@ -8,9 +9,6 @@ export type Language = z.infer<typeof languageSchema>;
 
 /** The date of docs/rules.*.md. Change it whenever the rules change. */
 export const RULES_VERSION = '2026-12-31';
-
-const emptyToNull = (text: string) => (text === '' ? null : text);
-const optionalText = (max: number) => z.string().trim().max(max).transform(emptyToNull).nullable().default(null);
 
 export const requestCodeSchema = z.object({ phone: phoneSchema, language: languageSchema });
 
@@ -24,8 +22,8 @@ export const signInSchema = z.object({
 export const authenticatorSchema = z.object({ code: codeSchema });
 
 export const registerSchema = z.object({
-  name: z.string().trim().min(2).max(100),
-  businessName: optionalText(100),
+  name: publicText(100, 2),
+  businessName: optionalPublicText(100),
   email: z.union([z.literal('').transform(() => null), z.email().max(254)]).nullable().default(null),
   roles: z
     .array(z.enum(TRADER_ROLES))
@@ -33,7 +31,7 @@ export const registerSchema = z.object({
     .transform((roles) => [...new Set(roles)]),
   wardId: z.number().int().min(1).max(32_767),
   language: languageSchema,
-  notes: optionalText(300),
+  notes: optionalPublicText(300),
   // Accepting old rules is not accepting these.
   rulesVersion: z.literal(RULES_VERSION),
 });

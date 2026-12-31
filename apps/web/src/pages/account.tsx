@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Navigate } from 'react-router';
+import { Link, Navigate } from 'react-router';
 import { api, meQuery } from '../api.ts';
 import { Failure, TextButton } from '../parts/form.tsx';
 import { Page } from '../parts/page.tsx';
@@ -25,9 +25,28 @@ export function Account() {
     ...(isStaff ? [] : [{ name: t('account.place'), value: t('account.placeValue', me.place) }]),
     ...(me.businessName ? [{ name: t('account.business'), value: me.businessName }] : []),
   ];
+  const menu = me.roles.includes('admin')
+    ? [
+        { to: '/admin/suggestions', text: t('admin.suggestions') },
+        { to: '/admin/products', text: t('admin.products') },
+      ]
+    : isStaff
+      ? []
+      : [{ to: '/products', text: t('nav.products') }];
   return (
     <Page title={t('account.title', { name: me.name })}>
       <p>{t(isStaff ? 'account.staff' : 'account.next')}</p>
+      <nav aria-label={t('account.menu')} className="mt-6">
+        <ul className="divide-y divide-line/40 border-y border-line/40">
+          {menu.map(({ to, text }) => (
+            <li key={to}>
+              <Link to={to} className="flex min-h-14 items-center justify-between font-semibold text-leaf hover:underline">
+                {text} <span aria-hidden>→</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </nav>
       <dl className="my-8 divide-y divide-line/40 border-y border-line/40">
         {facts.map(({ name, value }) => (
           <div key={name} className="py-3 sm:flex">

@@ -25,7 +25,7 @@ export async function queueMessage<Name extends Template>(tx: Db, keys: Keys, me
   await tx.execute(sql`
     INSERT INTO messages_out (user_id, phone, event_key, template, language, params, secret_params_encrypted, expires_at)
     VALUES (${message.userId}, ${message.phone}, ${message.eventKey}, ${message.template}, ${message.language},
-            ${JSON.stringify(message.params)}, ${encrypt(keys.data, message.secret)},
+            ${JSON.stringify(message.params)}, ${message.secret && encrypt(keys.data, message.secret)},
             now() + make_interval(mins => ${message.usefulForMinutes}))
     ON CONFLICT (event_key) DO NOTHING`);
 }
@@ -84,10 +84,10 @@ export async function deliverMessages(
 }
 
 function write(keys: Keys, message: typeof messagesOut.$inferSelect): string {
-  const writer = templates[message.template as Template][message.language];
+  // The values were checked against this template by TypeScript when the message was queued.
+  const writer = templates[message.template as Template][message.language] as (values: object) => string;
   const secret = message.secretParams ? decrypt(keys.data, message.secretParams) : {};
-  // Both were checked by TypeScript when the message was queued.
-  return writer({ ...message.params, ...(secret as object) } as Parameters<typeof writer>[0]);
+  return writer({ ...message.params, ...(secret as object) });
 }
 
 /** Forgets the phone numbers of old messages. */

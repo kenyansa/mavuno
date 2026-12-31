@@ -5,6 +5,8 @@ import { buildApp, type Services } from '../src/app.ts';
 import { readConfig } from '../src/config.ts';
 import { deriveKeys } from '../src/lib/crypto.ts';
 import type { Db } from '../src/lib/db.ts';
+import { stepAt, totpCode } from '../src/lib/totp.ts';
+import { addStaff } from '../src/modules/accounts/index.ts';
 import { deliverMessages, type Sms } from '../src/modules/notifications/index.ts';
 
 export const testConfig = readConfig({
@@ -50,7 +52,7 @@ export class Browser {
     this.#ip = ip;
   }
 
-  async call(method: 'GET' | 'POST' | 'PUT', url: string, payload?: InjectOptions['payload']) {
+  async call(method: 'GET' | 'POST' | 'PUT' | 'DELETE', url: string, payload?: InjectOptions['payload']) {
     const response = await this.#app.inject({
       method,
       url: `/api${url}`,
@@ -90,3 +92,21 @@ export const person: RegisterInput = {
   language: 'sw',
   rulesVersion: RULES_VERSION,
 };
+
+/** An admin who has set up their authenticator and signed in. */
+export async function signedInAdmin(app: FastifyInstance, db: Db): Promise<Browser> {
+  const phone = newPhone();
+  await addStaff(db, { phone, name: 'Amina Mfano', role: 'admin', wardId: 1, language: 'en' });
+  const admin = new Browser(app, db, '10.0.255.1');
+  const { setupUri } = (await admin.signIn(phone)).body as { setupUri: string };
+  const secret = fromBase32(new URL(setupUri).searchParams.get('secret') ?? '');
+  const { status } = await admin.call('POST', '/auth/authenticator', { code: totpCode(secret, stepAt(Date.now())) });
+  if (status !== 200) throw new Error(`The admin could not sign in: ${status}`);
+  return admin;
+}
+
+/** Reads the key that people type into their app. */
+export function fromBase32(text: string): Buffer {
+  const bits = Array.from(text, (letter) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(letter).toString(2).padStart(5, '0')).join('');
+  return Buffer.from((bits.match(/.{8}/g) ?? []).map((byte) => parseInt(byte, 2)));
+}

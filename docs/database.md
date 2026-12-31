@@ -462,6 +462,7 @@ New products that users ask for.
 | `decision_reason` | text? | Required when declined |
 
 - **Indexes:** `user_id`; `created_at` for rows still `pending`, the admin's queue.
+- **Checks:** a decided row names who decided; an approved or merged row names its product; a declined row has a reason.
 
 ### `listings`
 One harvest that a farmer offers.
@@ -1155,7 +1156,7 @@ WHERE orders.reference = 'MV-7K3Q9';
 
 ## 11. Which phase creates what
 
-Built so far: everything in phase 0, and `staff_authenticators`.
+Built so far: everything in phase 0, and from phase 1 `staff_authenticators` and the catalogue (`products`, `varieties`, `units`, `product_interest`, `product_suggestions`).
 
 | Phase | Tables |
 |---|---|
@@ -1311,11 +1312,74 @@ LEFT JOIN staff_authenticators ON staff_authenticators.user_id = users.id;
 
 Why not put the secret in `users`? Nearly every query reads `users`, and almost no user is staff. Apart, the secret is loaded only by the code that checks it, and `users` has no column that is empty for everybody else.
 
+### Catalogue: a real join table, and rules across columns
+
+**13. A join table between two tables.** Sign up on the site, open Products, tick two products that are coming soon, then follow the relation in both directions:
+
+```sql
+-- What is each person waiting for?
+SELECT users.name, array_agg(products.name_en) AS waiting_for
+FROM product_interest
+JOIN users    ON users.id = product_interest.user_id
+JOIN products ON products.id = product_interest.product_id
+GROUP BY users.id;
+
+-- How many people wait for each product?
+SELECT products.name_en, count(product_interest.user_id) AS people
+FROM products
+LEFT JOIN product_interest ON product_interest.product_id = products.id
+WHERE products.status = 'coming_soon'
+GROUP BY products.id
+ORDER BY people DESC, products.name_en
+LIMIT 5;
+```
+
+`product_interest` is "many of these go with many of those": many users, many products. Each row is one pair, and the pair is the primary key, so ticking twice still counts once.
+
+The primary key's index is sorted by `user_id` first. That serves the first question, but not "who waits for avocados?", so `product_id` has an index of its own. A join table often needs both.
+
+**14. The same word is a different row.** Why does `units` point to `products`, and not the other way round?
+
+```sql
+SELECT products.name_en AS product, units.name_en AS unit, units.grams
+FROM units JOIN products ON products.id = units.product_id
+WHERE products.status = 'active'
+ORDER BY products.id, units.id;
+```
+
+"Crate" is there twice, once for mangoes and once for oranges, because they do not weigh the same. So a unit belongs to one product: one-to-many, not many-to-many. Ask "is it really the same thing, or only the same name?" before you share a row.
+
+**15. A foreign key that may be empty.** `product_suggestions.product_id` is a foreign key, but a new suggestion has no product yet. `NULL` means "no row over there", and the key only checks values that are filled in. That is the `|o` in the diagram. A `CHECK` then says **when** it may be empty:
+
+```sql
+BEGIN;
+INSERT INTO product_suggestions (user_id, name) SELECT id, 'Dragon fruit' FROM users LIMIT 1;
+UPDATE product_suggestions SET status = 'approved', decided_by = user_id WHERE name = 'Dragon fruit';
+-- ERROR: new row for relation "product_suggestions" violates check constraint
+--        "product_suggestions_product"
+ROLLBACK;
+```
+
+A foreign key compares a row with another table. A `CHECK` compares the columns of one row with each other. Here you need both.
+
+This table also has two foreign keys to `users`: `user_id` suggested it, and `decided_by` answered. Two tables can be related in more than one way, and then you join the same table twice, under two names:
+
+```sql
+SELECT product_suggestions.name, person.name AS suggested_by, admin.name AS decided_by
+FROM product_suggestions
+JOIN users AS person     ON person.id = product_suggestions.user_id
+LEFT JOIN users AS admin ON admin.id = product_suggestions.decided_by;
+```
+
+**16. An index on some of the rows.** `product_suggestions_pending_idx` holds only rows `WHERE status = 'pending'`. After a few years there may be thousands of old suggestions and five waiting: the index has five entries. This is a **partial index**. It is used only by a query that asks for the same condition.
+
 ### Check yourself
 
 1. Why is `wards.constituency_id` not unique, while `staff_authenticators.user_id` is?
 2. A user moves to another ward. How many rows change?
 3. Which would hurt more: losing the index on `sessions.user_id`, or its foreign key?
+4. A user may rate a product from 1 to 5, once. Which table holds the rating, and what is its primary key?
+5. Can one suggestion be approved without a product? Which kind of rule decides that?
 
 <details>
 <summary>Answers</summary>
@@ -1323,5 +1387,7 @@ Why not put the secret in `users`? Nearly every query reads `users`, and almost 
 1. A constituency has many wards, so its ID repeats. A staff member has one authenticator, and making the foreign key the primary key too is what turns one-to-many into one-to-one.
 2. One: `users.ward_id`. The county follows by itself, because it is never copied into `users`.
 3. The key. Without the index, answers are slow but right. Without the key, a session could belong to nobody.
+4. A new join table, such as `product_ratings`, with the primary key (`user_id`, `product_id`) and a column for the rating. A join table may carry facts about the pair.
+5. No. The foreign key would allow it, because it accepts `NULL`. The `CHECK` does not.
 
 </details>
