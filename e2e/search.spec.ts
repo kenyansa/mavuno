@@ -52,3 +52,27 @@ test('a visitor finds green maize, but none from too far away', async ({ page })
   await expect(page.getByLabel(/How much/)).toHaveValue('10');
   await expect(page.getByLabel('Ward', { exact: true })).toHaveValue(String(WARDS.nairobi));
 });
+
+test('a buyer who needs 100 sacks gets a group of farmers', async ({ page }) => {
+  const beans = { product: 'beans', variety: 'Rosecoco', unit: 'sack_90kg', quantity: 50, priceCents: 900_000, grams: 90_000 } as const;
+  const { rows } = await inDatabase(async (database) => {
+    // The other size of screen runs this too, in the same database. Each looks for days of its own.
+    const from = test.info().project.name === 'phone' ? 30 : 60;
+    for (const wardId of [WARDS.tulimani, WARDS.mbooni, WARDS.kithungo]) {
+      await addHarvest(database, { ...beans, wardId, from, lastPickup: from + 10 });
+    }
+    return database.query<{ product: number; unit: number; day: string }>(
+      `SELECT p.id AS product, u.id AS unit, (current_date + $1::int)::text AS day
+       FROM products p JOIN units u ON u.product_id = p.id AND u.code = 'sack_90kg' WHERE p.slug = 'beans'`, [from + 5]);
+  });
+  const [asked] = rows;
+  await page.goto(
+    `/search/results?productId=${asked?.product}&unitId=${asked?.unit}&quantity=100&from=${asked?.day}&to=${asked?.day}&wardId=${WARDS.nairobi}`,
+  );
+  const group = page.getByRole('region', { name: '3 farmers near each other' });
+  await expect(group.getByText('Together they have the 100 × 90 kg sack you need.')).toBeVisible();
+  await expect(group.getByRole('listitem')).toHaveText([/Tulimani.*40 × 90 kg sack/, /Mbooni.*40 × 90 kg sack/, /Kithungo.*20 × 90 kg sack/]);
+  await expect(group.getByText('KES 900,000')).toBeVisible();
+  await expect(group.getByText(/You can collect all of it between/)).toBeVisible();
+  await expectAccessible(page);
+});

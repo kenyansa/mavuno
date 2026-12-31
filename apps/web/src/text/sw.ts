@@ -240,6 +240,15 @@ export const sw: Words = {
       confirmed: 'Mavuno yamethibitishwa',
     },
   },
+  group: {
+    title_one: 'Mkulima mmoja, mavuno kadhaa',
+    title_other: 'Wakulima {{count}} walio karibu',
+    enough: 'Kwa pamoja wana {{quantity}} × {{unit}} unazohitaji.',
+    notEnough: 'Kwa pamoja wana {{quantity}} kati ya {{asked}} × {{unit}} unazohitaji. Hatukupata kundi kubwa zaidi.',
+    total: 'Jumla ya bei ya mazao',
+    days: 'Unaweza kuchukua yote kati ya {{from}} na {{to}}.',
+    noDays: 'Hakuna siku inayowafaa wote, kwa hiyo utachukua zaidi ya mara moja.',
+  },
   listing: {
     when: 'Mavuno',
     free: 'Unaweza kuweka oda ya',

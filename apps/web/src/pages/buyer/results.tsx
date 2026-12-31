@@ -1,4 +1,4 @@
-import { centsPerKg, formatCents, searchSchema, type Match, type Product, type WardPlace } from '@mavuno/shared';
+import { centsPerKg, formatCents, searchSchema, type Group, type Match, type Product, type WardPlace } from '@mavuno/shared';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useSearchParams } from 'react-router';
@@ -42,6 +42,7 @@ function Found({ asked, product, place }: { asked: URLSearchParams; product: Pro
       {data?.total === 0 && <p className="mt-4">{t('search.none')}</p>}
       {data && data.total > 0 && (
         <>
+          {data.group && unit && <Together group={data.group} asked={quantity} unit={name(unit)} wardId={place.wardId} />}
           <h2 className="mt-8 text-xl font-bold">{t('search.count', { count: data.total })}</h2>
           <p className="text-base text-soft">
             {t('search.order')} {data.matches.length < data.total && t('search.best', { shown: data.matches.length, total: data.total })}
@@ -54,6 +55,50 @@ function Found({ asked, product, place }: { asked: URLSearchParams; product: Pro
         </>
       )}
     </Page>
+  );
+}
+
+/** Several farmers who make up the quantity together. */
+function Together({ group, asked, unit, wardId }: { group: Group; asked: number; unit: string; wardId: number }) {
+  const { t } = useTranslation();
+  const name = useName();
+  const day = useDay();
+  const distance = useDistance();
+  const count = (quantity: number) => quantity.toLocaleString('en-KE');
+  return (
+    <section aria-labelledby="together" className="mt-8 rounded-md border-2 border-leaf bg-white p-4">
+      <h2 id="together" className="text-xl font-bold">
+        {t('group.title', { count: group.farmers })}
+      </h2>
+      <p>
+        {group.enough
+          ? t('group.enough', { quantity: count(asked), unit })
+          : t('group.notEnough', { quantity: count(group.quantity), asked: count(asked), unit })}
+      </p>
+      <ul className="mt-3 divide-y divide-line/40 border-y border-line/40">
+        {group.parts.map(({ match, units, cents }) => (
+          <li key={match.id} className="py-2">
+            <Link to={`/listings/${match.id}?wardId=${wardId}`} className={link}>
+              {match.place.ward}
+            </Link>
+            <span className="text-base text-soft"> · {distance(match.distanceKm)}</span>
+            <p className="flex flex-wrap justify-between gap-x-4">
+              <span>
+                {count(units)} × {name(match.names.unit)}
+              </span>
+              <span className="font-semibold">{formatCents(cents)}</span>
+            </p>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-3 flex flex-wrap justify-between gap-x-4 font-bold">
+        <span>{t('group.total')}</span>
+        <span>{formatCents(group.totalCents)}</span>
+      </p>
+      <p className="mt-2">
+        {group.days ? t('group.days', { from: day(group.days.from), to: day(group.days.to) }) : t('group.noDays')}
+      </p>
+    </section>
   );
 }
 

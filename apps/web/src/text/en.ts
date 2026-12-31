@@ -238,6 +238,15 @@ export const en = {
       confirmed: 'Harvest confirmed',
     },
   },
+  group: {
+    title_one: 'One farmer, several harvests',
+    title_other: '{{count}} farmers near each other',
+    enough: 'Together they have the {{quantity}} × {{unit}} you need.',
+    notEnough: 'Together they have {{quantity}} of the {{asked}} × {{unit}} you need. We found no larger group.',
+    total: 'Total for the produce',
+    days: 'You can collect all of it between {{from}} and {{to}}.',
+    noDays: 'No day suits all of them, so you would collect more than once.',
+  },
   listing: {
     when: 'Harvest',
     free: 'You can book',
