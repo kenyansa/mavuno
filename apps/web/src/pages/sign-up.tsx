@@ -85,7 +85,7 @@ export function SignUp() {
         <Field label={t('signUp.email')} optional error={errorFor('email')}>
           {(props) => <input {...props} name="email" type="email" autoComplete="email" className={inputStyle} />}
         </Field>
-        <PlaceFields error={errorFor('wardId')} onChange={setWardId} />
+        <PlaceFields title={t('signUp.place')} hint={t('signUp.placeHint')} error={errorFor('wardId')} onChange={setWardId} />
         <Field label={t('signUp.notes')} optional error={errorFor('notes')}>
           {(props) => <textarea {...props} name="notes" rows={3} maxLength={300} className={inputStyle} />}
         </Field>
