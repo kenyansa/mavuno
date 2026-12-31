@@ -9,6 +9,9 @@ import { AdminProducts } from './pages/admin/products.tsx';
 import { Suggestions } from './pages/admin/suggestions.tsx';
 import { EditFarm } from './pages/farmer/farm.tsx';
 import { Farms } from './pages/farmer/farms.tsx';
+import { EditHarvest } from './pages/farmer/harvest-form.tsx';
+import { Harvest } from './pages/farmer/harvest.tsx';
+import { Harvests } from './pages/farmer/harvests.tsx';
 import { Home } from './pages/home.tsx';
 import { NotFound } from './pages/not-found.tsx';
 import { Products } from './pages/products.tsx';
@@ -41,6 +44,10 @@ createRoot(root).render(
             <Route path="farms" element={<Farms />} />
             <Route path="farms/new" element={<EditFarm />} />
             <Route path="farms/:id" element={<EditFarm />} />
+            <Route path="harvests" element={<Harvests />} />
+            <Route path="harvests/new" element={<EditHarvest />} />
+            <Route path="harvests/:id" element={<Harvest />} />
+            <Route path="harvests/:id/change" element={<EditHarvest />} />
             <Route path="rules" element={<Rules />} />
             <Route path="*" element={<NotFound />} />
           </Route>

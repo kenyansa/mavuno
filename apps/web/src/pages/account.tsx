@@ -33,7 +33,10 @@ export function Account() {
     : isStaff
       ? []
       : [
-          ...(me.roles.includes('farmer') ? [{ to: '/farms', text: t('farm.list') }] : []),
+          ...(me.roles.includes('farmer') ? [
+                { to: '/harvests', text: t('harvest.list') },
+                { to: '/farms', text: t('farm.list') },
+              ] : []),
           { to: '/products', text: t('nav.products') },
         ];
   return (

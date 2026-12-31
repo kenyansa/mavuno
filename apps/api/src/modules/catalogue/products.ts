@@ -10,17 +10,25 @@ import { productInterest, products, units, varieties } from './tables.ts';
 
 /** Products with everything needed to list one. There are only about 50, so they are read together. */
 async function readProducts(db: Db, which?: SQL): Promise<Product[]> {
-  const [found, kinds, measures] = await Promise.all([
-    db.select().from(products).where(which).orderBy(asc(products.nameEn)),
-    db.select().from(varieties).orderBy(asc(varieties.id)),
-    db.select().from(units).orderBy(asc(units.id)),
-  ]);
+  // One after another, because this may run inside a transaction, which has a single connection.
+  const found = await db.select().from(products).where(which).orderBy(asc(products.nameEn));
+  const kinds = await db.select().from(varieties).orderBy(asc(varieties.id));
+  const measures = await db.select().from(units).orderBy(asc(units.id));
   return found.map((product) => ({
     ...product,
     varieties: kinds.filter((variety) => variety.productId === product.id),
     units: measures.filter((unit) => unit.productId === product.id),
   }));
 }
+
+/** One product, whatever its status. */
+export async function findProduct(db: Db, id: number): Promise<Product | undefined> {
+  const [product] = await readProducts(db, eq(products.id, id));
+  return product;
+}
+
+/** Every product, also those that are hidden. */
+export const allProducts = (db: Db): Promise<Product[]> => readProducts(db);
 
 /** What everyone sees. */
 export const listProducts = (db: Db): Promise<Product[]> => readProducts(db, inArray(products.status, ['active', 'coming_soon']));

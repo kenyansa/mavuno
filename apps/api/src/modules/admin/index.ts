@@ -19,6 +19,10 @@ const schemas = {
   pending_suggestions_per_user: count,
   farms_per_user: count,
   pin_max_km_from_ward: count,
+  open_listings_per_user: count,
+  listing_max_days_ahead: count,
+  unconfirmed_bookable_percent: count.max(100),
+  harvest_confirm_days_before: count,
 };
 
 type Settings = { [Key in keyof typeof schemas]: z.infer<(typeof schemas)[Key]> };
