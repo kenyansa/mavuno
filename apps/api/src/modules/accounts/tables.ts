@@ -9,6 +9,7 @@ export const users = pgTable('users', {
   phone: text(),
   wardId: smallint('ward_id').notNull(),
   language: text({ enum: ['sw', 'en'] }).notNull(),
+  trustLevel: text('trust_level', { enum: ['new', 'verified', 'trusted'] }).notNull(),
   status: text({ enum: ['active', 'limited', 'suspended', 'banned', 'deleted'] }).notNull(),
   statusUntil: time('status_until'),
 });

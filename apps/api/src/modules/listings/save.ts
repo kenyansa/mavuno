@@ -7,6 +7,7 @@ import { audit } from '../audit/index.ts';
 import { allProducts, findProduct } from '../catalogue/index.ts';
 import { lockListing } from './lock.ts';
 import { photosOf } from './photos.ts';
+import { keepPromises, type PromisedPickups } from './promises.ts';
 import { listings, type ListingRow } from './tables.ts';
 
 function namesFor(row: ListingRow, product: Product | undefined): MyListing['names'] {
@@ -28,6 +29,20 @@ async function readListings(db: Db, which: SQL | undefined): Promise<MyListing[]
     harvestConfirmed: row.harvestConfirmedAt !== null,
     confirmFrom: addDays(row.harvestFrom, -days),
   }));
+}
+
+export interface ListingInOrder {
+  farmId: string;
+  names: MyListing['names'];
+  varietyNote: string | null;
+}
+/** What was sold, also after the listing has ended. */
+export async function describeListings(db: Db, ids: string[]): Promise<Map<string, ListingInOrder>> {
+  const rows = await db.select().from(listings).where(inArray(listings.id, ids));
+  const products = new Map((await allProducts(db)).map((product) => [product.id, product]));
+  return new Map(
+    rows.map((row) => [row.id, { farmId: row.farmId, varietyNote: row.varietyNote, names: namesFor(row, products.get(row.productId)) }]),
+  );
 }
 
 export const myListings = (db: Db, farmerId: string): Promise<MyListing[]> =>
@@ -107,7 +122,13 @@ export async function createListing(db: Db, farmerId: string, input: SaveListing
 const FIXED = ['farmId', 'productId', 'varietyId', 'varietyNote', 'unitId', 'unitGrams'] as const;
 
 /** Changes anything in a draft. In an active listing, what is sold stays the same: buyers have seen it. */
-export async function changeListing(db: Db, farmerId: string, id: string, input: SaveListing): Promise<void> {
+export async function changeListing(
+  db: Db,
+  promised: PromisedPickups,
+  farmerId: string,
+  id: string,
+  input: SaveListing,
+): Promise<void> {
   await db
     .transaction(async (tx) => {
       const before = await lockListing(tx, farmerId, id);
@@ -117,6 +138,7 @@ export async function changeListing(db: Db, farmerId: string, id: string, input:
       const values = await fitToProduct(tx, input, isDraft);
       if (!isDraft && FIXED.some((field) => values[field] !== before[field])) throw new Refusal(409, 'listing_fixed');
       await checkDates(tx, input);
+      await keepPromises(tx, promised, id, input);
 
       const { stays, quantityBookable } = await bookable(tx, input, before.harvestConfirmedAt !== null);
       if (before.quantityHeld + before.quantityBooked > quantityBookable) throw new Refusal(409, 'quantity_promised', ['quantity']);

@@ -1,4 +1,7 @@
 export { diskPhotoStore, type PhotoStore } from './photo-store.ts';
+export { describeListings } from './save.ts';
 export { photosOf, readPhoto } from './photos.ts';
 export { listingRoutes } from './routes.ts';
 export { expireListings } from './states.ts';
+export { bookHeld, holdStock, lockForOrder, releaseHeld } from './stock.ts';
+export type { PromisedPickups } from './promises.ts';

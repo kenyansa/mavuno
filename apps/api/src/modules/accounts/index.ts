@@ -1,5 +1,5 @@
 export { checkAccess } from './access.ts';
-export { contactOf } from './contact.ts';
+export { contactOf, sharesPhone, trustOf, type TrustLevel } from './contact.ts';
 export { accountRoutes } from './routes.ts';
 export { addStaff, type StaffRole } from './staff.ts';
 export { cleanUpSignIn } from './sessions.ts';

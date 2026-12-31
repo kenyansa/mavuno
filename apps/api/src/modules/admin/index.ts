@@ -7,6 +7,8 @@ const count = z.number().int().positive();
 /** How much one reason counts, next to the others. 0 leaves it out. */
 const weight = z.number().int().nonnegative();
 
+const wholeShillings = z.number().int().nonnegative().multipleOf(100);
+
 /** Every setting and what it may be. The starting values are in the migrations. */
 const schemas = {
   sign_in_code_minutes: count,
@@ -34,6 +36,17 @@ const schemas = {
   combine_most_harvests: count.max(20),
   combine_within_km: count,
   combine_candidates: count.max(1000),
+  booking_fee_bps: z.number().int().min(0).max(10_000),
+  booking_fee_min_cents: wholeShillings,
+  deposit_bps: count.max(10_000),
+  farmer_answer_hours: count,
+  payment_minutes: count,
+  pickup_hours_ahead: count,
+  lots_per_order: count.max(20),
+  unpaid_orders_per_buyer: count,
+  open_order_cents_new: wholeShillings,
+  open_order_cents_verified: wholeShillings,
+  open_order_cents_trusted: wholeShillings,
   harvest_map_weeks: count.max(26),
   harvest_map_fewest_farmers: count.min(5),
 };

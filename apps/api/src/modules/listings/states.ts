@@ -5,6 +5,7 @@ import { Refusal } from '../../lib/errors.ts';
 import { audit } from '../audit/index.ts';
 import { findProduct } from '../catalogue/index.ts';
 import { lockListing } from './lock.ts';
+import { keepPromises, type PromisedPickups } from './promises.ts';
 import { bookable, checkDates } from './save.ts';
 import { listings, type ListingRow } from './tables.ts';
 
@@ -34,20 +35,27 @@ export async function publishListing(db: Db, farmerId: string, id: string): Prom
 }
 
 /** Ends a listing early. Promised produce must first be dealt with, one booking at a time. */
-export async function withdrawListing(db: Db, farmerId: string, id: string): Promise<void> {
+export async function withdrawListing(db: Db, promised: PromisedPickups, farmerId: string, id: string): Promise<void> {
   await db.transaction(async (tx) => {
     const listing = await lockListing(tx, farmerId, id);
-    if (listing.quantityHeld + listing.quantityBooked > 0) throw new Refusal(409, 'quantity_promised');
+    if (listing.quantityHeld > 0 || (await promised(tx, id))) throw new Refusal(409, 'quantity_promised');
     await move(tx, farmerId, id, 'active', 'withdrawn', 'listing.withdrawn');
   });
 }
 
 /** The harvest is certain now, so all of it can be booked. */
-export async function confirmHarvest(db: Db, farmerId: string, id: string, input: ConfirmHarvest): Promise<void> {
+export async function confirmHarvest(
+  db: Db,
+  promised: PromisedPickups,
+  farmerId: string,
+  id: string,
+  input: ConfirmHarvest,
+): Promise<void> {
   await db.transaction(async (tx) => {
     const before = await lockListing(tx, farmerId, id);
     if (before.status !== 'active') throw new Refusal(409, 'listing_not_open');
     await checkDates(tx, input);
+    await keepPromises(tx, promised, id, input);
     const { canConfirm, quantityBookable } = await bookable(tx, input, true);
     if (!canConfirm) throw new Refusal(409, 'too_early_to_confirm');
     if (before.quantityHeld + before.quantityBooked > quantityBookable) throw new Refusal(409, 'quantity_promised', ['quantity']);

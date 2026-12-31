@@ -6,6 +6,7 @@ import type { Db } from '../../lib/db.ts';
 import { Refusal } from '../../lib/errors.ts';
 import type { PhotoStore } from './photo-store.ts';
 import { addPhoto, ownPhoto, removePhoto } from './photos.ts';
+import type { PromisedPickups } from './promises.ts';
 import { changeListing, createListing, myListing, myListings } from './save.ts';
 import { confirmHarvest, publishListing, withdrawListing } from './states.ts';
 
@@ -16,7 +17,7 @@ const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
 const done = { 204: z.null() };
 
-export const listingRoutes: FastifyPluginAsyncZod<{ db: Db; photos: PhotoStore }> = async (app, { db, photos }) => {
+export const listingRoutes: FastifyPluginAsyncZod<{ db: Db; photos: PhotoStore; promised: PromisedPickups }> = async (app, { db, photos, promised }) => {
   app.get('/me/listings', { config: farmer, schema: { response: { 200: z.array(myListingSchema) } } }, (request) =>
     myListings(db, signedIn(request.user).id),
   );
@@ -35,7 +36,7 @@ export const listingRoutes: FastifyPluginAsyncZod<{ db: Db; photos: PhotoStore }
     '/me/listings/:id',
     { config: farmer, schema: { params, body: saveListingSchema, response: done } },
     async (request, reply) => {
-      await changeListing(db, signedIn(request.user).id, request.params.id, request.body);
+      await changeListing(db, promised, signedIn(request.user).id, request.params.id, request.body);
       return reply.status(204).send(null);
     },
   );
@@ -53,7 +54,7 @@ export const listingRoutes: FastifyPluginAsyncZod<{ db: Db; photos: PhotoStore }
     '/me/listings/:id/confirm',
     { config: farmer, schema: { params, body: confirmHarvestSchema, response: done } },
     async (request, reply) => {
-      await confirmHarvest(db, signedIn(request.user).id, request.params.id, request.body);
+      await confirmHarvest(db, promised, signedIn(request.user).id, request.params.id, request.body);
       return reply.status(204).send(null);
     },
   );
@@ -87,7 +88,7 @@ export const listingRoutes: FastifyPluginAsyncZod<{ db: Db; photos: PhotoStore }
   );
 
   app.post('/me/listings/:id/withdraw', { config: farmer, schema: { params, response: done } }, async (request, reply) => {
-    await withdrawListing(db, signedIn(request.user).id, request.params.id);
+    await withdrawListing(db, promised, signedIn(request.user).id, request.params.id);
     return reply.status(204).send(null);
   });
 };

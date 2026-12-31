@@ -1,4 +1,4 @@
-import type { Language } from '@mavuno/shared';
+import { clockInKenya, formatCents, type Language } from '@mavuno/shared';
 
 interface ProductNames {
   nameEn: string;
@@ -12,7 +12,14 @@ export interface Messages {
   suggestion_merged: { params: { name: string } & ProductNames; secret: null };
   suggestion_declined: { params: { name: string }; secret: null };
   product_opened: { params: ProductNames; secret: null };
+  lot_offered: { params: Sold & { pickupAt: string; respondBy: string }; secret: null };
+  order_to_pay: { params: { reference: string; farmers: number; asked: number; cents: number; dueAt: string }; secret: null };
+  order_refused: { params: { reference: string }; secret: null };
+  order_not_paid: { params: { reference: string }; secret: null };
+  hold_ended: { params: Sold; secret: null };
 }
+/** What a farmer sold, and in which order. */
+type Sold = ProductNames & { reference: string; quantity: number };
 export type Template = keyof Messages;
 
 type Writer<Name extends Template> = (
@@ -42,5 +49,29 @@ export const templates: { [Name in Template]: Record<Language, Writer<Name>> } =
   product_opened: {
     en: ({ nameEn }) => `Mavuno: you asked us to tell you. ${nameEn} can now be sold and bought on Mavuno.`,
     sw: ({ nameSw }) => `Mavuno: ulituomba tukujulishe. ${nameSw} sasa inaweza kuuzwa na kununuliwa Mavuno.`,
+  },
+  lot_offered: {
+    en: ({ reference, quantity, nameEn, pickupAt, respondBy }) =>
+      `Mavuno: a buyer wants ${quantity} x ${nameEn}, pickup ${clockInKenya(pickupAt, 'en')}. Order ${reference}. Answer on Mavuno by ${clockInKenya(respondBy, 'en')}.`,
+    sw: ({ reference, quantity, nameSw, pickupAt, respondBy }) =>
+      `Mavuno: mnunuzi anataka ${quantity} x ${nameSw}, kuchukua ${clockInKenya(pickupAt, 'sw')}. Oda ${reference}. Jibu Mavuno kabla ya ${clockInKenya(respondBy, 'sw')}.`,
+  },
+  order_to_pay: {
+    en: ({ reference, farmers, asked, cents, dueAt }) =>
+      `Mavuno: ${farmers} of ${asked} farmers accepted order ${reference}. Pay ${formatCents(cents)} on Mavuno by ${clockInKenya(dueAt, 'en')} to keep it.`,
+    sw: ({ reference, farmers, asked, cents, dueAt }) =>
+      `Mavuno: wakulima ${farmers} kati ya ${asked} wamekubali oda ${reference}. Lipa ${formatCents(cents)} kwenye Mavuno kabla ya ${clockInKenya(dueAt, 'sw')}.`,
+  },
+  order_refused: {
+    en: ({ reference }) => `Mavuno: no farmer could take order ${reference}. You have paid nothing. Look on Mavuno for other harvests.`,
+    sw: ({ reference }) => `Mavuno: hakuna mkulima aliyekubali oda ${reference}. Hujalipa chochote. Tafuta mavuno mengine kwenye Mavuno.`,
+  },
+  order_not_paid: {
+    en: ({ reference }) => `Mavuno: order ${reference} has ended, because it was not paid in time. If you did pay, we will sort it out or send it back.`,
+    sw: ({ reference }) => `Mavuno: oda ${reference} imeisha kwa sababu haikulipwa kwa wakati. Kama ulilipa, tutashughulikia au kukurudishia.`,
+  },
+  hold_ended: {
+    en: ({ reference, quantity, nameEn }) => `Mavuno: the buyer did not go on with order ${reference}. Your ${quantity} x ${nameEn} can be booked by others again.`,
+    sw: ({ reference, quantity, nameSw }) => `Mavuno: mnunuzi hakuendelea na oda ${reference}. ${quantity} x ${nameSw} zako zinaweza kuagizwa na wengine tena.`,
   },
 };

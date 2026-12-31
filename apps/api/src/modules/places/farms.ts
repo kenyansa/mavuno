@@ -1,5 +1,5 @@
-import type { Farm, Point, SaveFarm } from '@mavuno/shared';
-import { asc, eq, sql } from 'drizzle-orm';
+import type { Farm, Point, SaveFarm, WardPlace } from '@mavuno/shared';
+import { asc, eq, inArray, sql } from 'drizzle-orm';
 import type { Db } from '../../lib/db.ts';
 import { Refusal } from '../../lib/errors.ts';
 import { readSettings } from '../admin/index.ts';
@@ -29,6 +29,18 @@ export async function ownFarms(db: Db, ownerId: string): Promise<Farm[]> {
     pin: latitude === null || longitude === null ? null : { latitude, longitude },
     verified: verifiedAt !== null,
   }));
+}
+
+/** The ward of each farm, which everyone may see. */
+export async function farmPlaces(db: Db, farmIds: string[]): Promise<Map<string, WardPlace>> {
+  const rows = await db
+    .select({ id: farms.id, place: wardPlace })
+    .from(farms)
+    .innerJoin(wards, eq(wards.id, farms.wardId))
+    .innerJoin(constituencies, eq(constituencies.id, wards.constituencyId))
+    .innerJoin(counties, eq(counties.id, constituencies.countyId))
+    .where(inArray(farms.id, farmIds));
+  return new Map(rows.map(({ id, place }) => [id, place]));
 }
 
 const toPin = (pin: Point | null) =>
