@@ -512,6 +512,11 @@ Up to 5 photos for each listing.
 - **Unique:** (`listing_id`, `position`). With the 1 to 5 check, a sixth photo is impossible.
 - **Index:** `content_hash`, to flag copies (rule F8).
 
+### `searchable_listings` *(added)*
+A **view**: a saved query that can be read like a table. It holds no rows of its own.
+
+It joins `listings` to `products`, `farms`, `wards` and `users`, and keeps only what buyers may find: published, not hidden, not sold out, not over, confirmed if the harvest should have begun, and from an account in good standing. It gives the centre of the ward, and leaves out the farm's pin.
+
 ---
 
 ## 6. Requests and orders
@@ -1157,13 +1162,13 @@ WHERE orders.reference = 'MV-7K3Q9';
 
 ## 11. Which phase creates what
 
-Built so far: everything in phases 0 and 1.
+Built so far: everything in phases 0 and 1, and from phase 2 the view `searchable_listings`.
 
 | Phase | Tables |
 |---|---|
 | 0 Base | `counties`, `constituencies`, `wards`, `users`, `user_roles`, `sessions`, `sign_in_codes`, `messages_out`, `audit_log`, `settings` |
 | 1 Catalogue and listings | `products`, `varieties`, `units`, `product_suggestions`, `product_interest`, `farms`, `listings`, `listing_photos`, `staff_authenticators` |
-| 2 Search and matching | None. It adds indexes where measurements show a need |
+| 2 Search and matching | No tables, but one view: `searchable_listings`. With 35,000 open listings a search took under 0.2 seconds, so no index was added |
 | 3 Orders and payments | `orders`, `lots`, `payments`, `payouts`, `refunds`, `ledger_entries`, `ledger_lines` |
 | 4 Requests, SMS and USSD | `requests`, `offers`, `ussd_sessions` |
 | 5 Trust | `ratings`, `strikes`, `flags`, `reports`, `disputes`, `dispute_evidence`, `appeals`, `identity_checks`, `agent_counties` |
@@ -1228,7 +1233,7 @@ EXPLAIN SELECT * FROM wards WHERE name = 'Township';
 
 The first uses `wards_constituency_id_name_key`, the index behind the unique key on (`constituency_id`, `name`). The second says `Seq Scan`: it reads every ward. The same index cannot help there, because it is sorted by constituency first, just as a phone book sorted by surname cannot find everyone called Wanjiru.
 
-**5. A relation without a key.** Nothing links two wards, yet we can still join them, by distance. `ST_DWithin` can use the `centre` index, and farmers will be found this way in phase 2.
+**5. A relation without a key.** Nothing links two wards, yet we can still join them, by distance. `ST_DWithin` can use the `centre` index, and farmers are found this way too (lesson 26).
 
 ```sql
 SELECT near.name, round(ST_Distance(here.centre, near.centre) / 1000) AS km
@@ -1480,6 +1485,50 @@ WHERE conrelid = 'listing_photos'::regclass ORDER BY conname;
 
 The picture itself is a file, and the row only holds its name. Large files would make the database slow to copy and back up. The price: a file is not part of a transaction. So the code saves the file **before** the row and removes it **after** the row. If something fails half way, there may be a file without a row, which harms nobody, but never a row without its file.
 
+### Search: a question that is saved
+
+**25. A view.** What may a buyer see? The answer needs five tables and eight conditions. Search, the page of one listing and the harvest map all ask it. If each had its own copy, one would sooner or later forget a condition. So the question is stored once, with a name:
+
+```sql
+SELECT id, quantity_free, harvest_from FROM searchable_listings;
+\d+ searchable_listings
+```
+
+A view stores the **question**, not the answer. Publish a harvest, ask again, and it is there. Nothing was copied, so nothing can be out of date.
+
+It also works as a fence. Try to get a pin through it:
+
+```sql
+SELECT pin FROM searchable_listings;
+-- ERROR: column "pin" does not exist
+```
+
+The API reads this view when a buyer asks, so a mistake there cannot give away where a farm is.
+
+**26. A join by distance, with a limit from another table.** `products.max_distance_km` says how far each product may travel. Which open harvests are near enough to ward 1439, in Nairobi?
+
+```sql
+SELECT products.name_en, wards.name AS ward, round(ST_Distance(found.ward_centre, here.centre) / 1000) AS km
+FROM searchable_listings AS found
+JOIN products ON products.id = found.product_id
+JOIN wards ON wards.id = found.ward_id
+JOIN wards AS here ON here.id = 1439
+WHERE products.max_distance_km IS NULL
+   OR ST_DWithin(found.ward_centre, here.centre, products.max_distance_km * 1000)
+ORDER BY km;
+```
+
+`wards` is joined twice, for two different reasons: where the harvest is, and where the buyer is. And look at the `IS NULL`: dry maize has no limit, and `NULL * 1000` is `NULL`, which is not true. Without that line, dry maize would never appear.
+
+**27. Comparing a row with all the others.** `GROUP BY` folds rows together. A **window function** looks at them all and keeps each one:
+
+```sql
+SELECT id, price_per_unit_cents, min(price_per_unit_cents) OVER (PARTITION BY product_id, unit_id) AS lowest
+FROM searchable_listings;
+```
+
+`PARTITION BY` says which rows to compare with. This is how a result gets "Lowest price per kg" beside it.
+
 ### Check yourself
 
 1. Why is `wards.constituency_id` not unique, while `staff_authenticators.user_id` is?
@@ -1489,6 +1538,7 @@ The picture itself is a file, and the row only holds its name. Large files would
 5. Can one suggestion be approved without a product? Which kind of rule decides that?
 6. "The last pickup date is after the harvest date." "A farm's owner must be a farmer." Which rule needs which tool?
 7. Could `listings` do without `farmer_id`, since the farm knows its owner?
+8. You add a column to `listings`. Can buyers see it in `searchable_listings`?
 
 <details>
 <summary>Answers</summary>
@@ -1500,5 +1550,6 @@ The picture itself is a file, and the row only holds its name. Large files would
 5. No. The foreign key would allow it, because it accepts `NULL`. The `CHECK` does not.
 6. The first compares two columns of one row: a `CHECK`. The second depends on `user_roles`, so the database would need a trigger. Here the API checks it instead, because only farmers can call that route.
 7. It could: the farmer can be found through the farm. It is kept because "my harvests" asks for it all the time, and because a booking will point to (`id`, `farmer_id`). It is safe to keep only because the two-column key makes it impossible for the copy to be wrong.
+8. No. A view gives only the columns it names, so a new private column stays private until someone adds it on purpose.
 
 </details>
