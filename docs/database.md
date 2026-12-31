@@ -803,6 +803,16 @@ The two or more sides of an entry. Plus is money into an account, minus is money
 - **Append-only:** the application's database user may read and add ledger rows, but not change or delete them.
 - **Indexes:** (`account`, `entry_id`) for balances; `lot_id` for "all money for this lot".
 
+### `mpesa_checks` *(added)*
+What each night's comparison of our ledger with M-Pesa's records found. It has no foreign keys, because M-Pesa may name a transfer that we do not have: that is one of the things it looks for.
+
+| Column | Type | Notes |
+|---|---|---|
+| `day` | date | **PK**. Comparing the same day again replaces the row |
+| `compared` | integer | How many transfers |
+| `differences` | jsonb | Our reference and the problem, for each. Empty when all is well |
+| `checked_at` | timestamptz | |
+
 ---
 
 ## 8. Trust and disputes
@@ -1168,14 +1178,14 @@ WHERE orders.reference = 'MV-7K3Q9';
 
 ## 11. Which phase creates what
 
-Built so far: everything in phases 0 to 2, and from phase 3 the tables for orders and money. Payouts are not used yet.
+Built so far: everything in phases 0 to 3.
 
 | Phase | Tables |
 |---|---|
 | 0 Base | `counties`, `constituencies`, `wards`, `users`, `user_roles`, `sessions`, `sign_in_codes`, `messages_out`, `audit_log`, `settings` |
 | 1 Catalogue and listings | `products`, `varieties`, `units`, `product_suggestions`, `product_interest`, `farms`, `listings`, `listing_photos`, `staff_authenticators` |
 | 2 Search and matching | No tables, but one view: `searchable_listings`. With 35,000 open listings a search took under 0.2 seconds, so no index was added |
-| 3 Orders and payments | `orders`, `lots`, `payments`, `payouts`, `refunds`, `ledger_entries`, `ledger_lines` |
+| 3 Orders and payments | `orders`, `lots`, `payments`, `payouts`, `refunds`, `ledger_entries`, `ledger_lines`, `mpesa_checks` |
 | 4 Requests, SMS and USSD | `requests`, `offers`, `ussd_sessions` |
 | 5 Trust | `ratings`, `strikes`, `flags`, `reports`, `disputes`, `dispute_evidence`, `appeals`, `identity_checks`, `agent_counties` |
 
@@ -1635,6 +1645,34 @@ The part after `WHERE` decides which rows count. A payment that failed is not in
 - `mpesa_receipt` is unique, so one receipt cannot pay for two orders.
 - `event_key` is unique, so the ledger refuses to write down the same event again.
 
+**35. Rows that point at their own table.** A refund that M-Pesa refused is not changed: a new row tries again, and `retry_of` points at the old one. So `refunds` has a foreign key to `refunds`. To look at both, join the table to itself, with a name for each side:
+
+```sql
+SELECT again.our_reference, first.our_reference AS tries_again, first.status AS first_try
+FROM refunds AS again
+JOIN refunds AS first ON first.id = again.retry_of;
+```
+
+`retry_of` is also unique, so two members of staff who press "Send again" at the same moment cannot send the money twice.
+
+**36. What is missing?** A join finds rows that have a partner. Often you want those without one, such as failed refunds that nobody has tried again:
+
+```sql
+SELECT our_reference FROM refunds AS failed
+WHERE status = 'failed'
+  AND NOT EXISTS (SELECT 1 FROM refunds WHERE retry_of = failed.id);
+```
+
+The same question finds mistakes. Collected lots without a payout should not exist:
+
+```sql
+SELECT lots.id FROM lots
+LEFT JOIN payouts ON payouts.lot_id = lots.id
+WHERE lots.status = 'completed' AND payouts.id IS NULL;
+```
+
+`LEFT JOIN` keeps every lot, and fills in `NULL` where there is no payout. `WHERE ... IS NULL` then keeps only those.
+
 ### Check yourself
 
 1. Why is `wards.constituency_id` not unique, while `staff_authenticators.user_id` is?
@@ -1648,6 +1686,7 @@ The part after `WHERE` decides which rows count. A payment that failed is not in
 9. "Only maize" and "only counties with more than 10 tonnes": which goes in `WHERE`, and which in `HAVING`?
 10. Why does `orders` have no column for its total?
 11. A ledger entry has a wrong amount. May you `UPDATE` it?
+12. A lot has two rows in `payouts`. Has the farmer been paid twice?
 
 <details>
 <summary>Answers</summary>
@@ -1663,5 +1702,6 @@ The part after `WHERE` decides which rows count. A payment that failed is not in
 9. "Only maize" is about one listing: `WHERE`. The tonnes are known only once a county is added up: `HAVING`.
 10. It can be worked out from the lots. If it were stored too, the two could disagree, and nobody would know which was right.
 11. No, and the application's user is not even allowed to. Add a new entry that undoes the difference, with `corrects_entry_id` pointing at the wrong one. Then everyone can see both what happened and that it was put right.
+12. No. The partial unique index allows one row for each lot that has not failed, so all but one of them must be failed tries.
 
 </details>
