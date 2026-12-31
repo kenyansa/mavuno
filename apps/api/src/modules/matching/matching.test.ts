@@ -229,3 +229,68 @@ describe('one listing', () => {
     expect((await visitor.call('GET', `/listings/${id}/photos/${photo}`)).status).toBe(404);
   });
 });
+
+describe('combining farmers', () => {
+  const need = (quantity: number, unit = 'sack_90kg') => ({ quantity, unitId: unitOf('maize-dry', unit) });
+  const partsOf = ({ group }: SearchResult) => group?.parts.map(({ match, units }) => [match.id, units]);
+
+  test('a buyer who needs 100 sacks gets farmers near each other', async () => {
+    // Each can sell 40 of 50 before harvest. The three wards lie within 30 km of each other.
+    const a = await add(maize({ quantity: 50, wardId: WARDS.tulimani }));
+    const b = await add(maize({ quantity: 50, wardId: WARDS.mbooni }));
+    const c = await add(maize({ quantity: 50, wardId: WARDS.kithungo }));
+    await add(maize({ quantity: 50, wardId: WARDS.kisumu }));
+    const result = await find('maize-dry', need(100));
+    expect(partsOf(result)).toEqual([[a.id, 40], [b.id, 40], [c.id, 20]]);
+    expect(result.group).toMatchObject({ enough: true, quantity: 100, farmers: 3, totalCents: 100 * 400_000 });
+    expect(result.group?.days).toEqual({ from: addDays(todayInKenya(), 5), to: addDays(todayInKenya(), 20) });
+  });
+
+  test('adds up different units by weight', async () => {
+    const sacks = await add(maize({ quantity: 10, confirmed: true }));
+    const kilos = await add(maize({ unit: 'kg', grams: 1000, quantity: 900, confirmed: true, priceCents: 5000 }));
+    const result = await find('maize-dry', need(15));
+    expect(partsOf(result)).toEqual([[sacks.id, 10], [kilos.id, 450]]);
+    expect(result.group?.totalCents).toBe(10 * 400_000 + 450 * 5000);
+  });
+
+  test('says how much there is when it is not enough', async () => {
+    await add(maize({ quantity: 50 }));
+    await add(maize({ quantity: 50 }));
+    expect((await find('maize-dry', need(100))).group).toMatchObject({ enough: false, quantity: 80, farmers: 2 });
+  });
+
+  test('two harvests of one farmer are still one farmer', async () => {
+    const { farmerId } = await add(maize({ quantity: 50 }));
+    await add(maize({ quantity: 50, farmerId }));
+    expect((await find('maize-dry', need(80))).group).toMatchObject({ enough: true, farmers: 1 });
+  });
+
+  test('says so when no day suits everyone', async () => {
+    await add(maize({ quantity: 50, from: 1, lastPickup: 5 }));
+    await add(maize({ quantity: 50, from: 10, lastPickup: 20 }));
+    expect((await find('maize-dry', need(80))).group).toMatchObject({ enough: true, days: null });
+  });
+
+  test('nothing to combine when one is enough, or no quantity was given', async () => {
+    await add(maize({ quantity: 200 }));
+    await add(maize({ quantity: 50 }));
+    expect((await find('maize-dry', need(100))).group).toBeNull();
+    expect((await find('maize-dry')).group).toBeNull();
+  });
+
+  test('uses harvests that are too far down the list to be shown', async () => {
+    for (let count = 0; count < 4; count++) await add(maize({ quantity: 50 }));
+    await owner.query(`UPDATE settings SET value = '1' WHERE key = 'search_results'`);
+    const result = await find('maize-dry', need(120));
+    expect(result.matches).toHaveLength(1);
+    expect(result.group?.parts).toHaveLength(3);
+  });
+
+  test('never more harvests than the setting allows', async () => {
+    for (let count = 0; count < 10; count++) await add(maize({ quantity: 10, confirmed: true }));
+    const { group } = await find('maize-dry', need(100));
+    expect(group).toMatchObject({ enough: false, quantity: 80 });
+    expect(group?.parts).toHaveLength(8);
+  });
+});

@@ -36,3 +36,13 @@ export async function describeWard(db: Db, wardId: number): Promise<WardPlace> {
   if (!place) throw new Error(`There is no ward ${wardId}.`);
   return place;
 }
+
+/** Tells which of these wards are near each other, from centre to centre. */
+export async function nearbyWards(db: Db, wardIds: number[], km: number): Promise<(a: number, b: number) => boolean> {
+  const { rows } = await db.execute<{ a: number; b: number }>(sql`
+    SELECT a.id AS a, b.id AS b
+    FROM wards a JOIN wards b ON ST_DWithin(a.centre, b.centre, ${km * 1000})
+    WHERE ${inArray(sql`a.id`, wardIds)} AND ${inArray(sql`b.id`, wardIds)}`);
+  const pairs = new Set(rows.map((row) => `${row.a} ${row.b}`));
+  return (a, b) => pairs.has(`${a} ${b}`);
+}
