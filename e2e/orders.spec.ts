@@ -1,34 +1,7 @@
-import { expect, test, type Page } from '@playwright/test';
-import { addHarvest, WARDS } from '../apps/api/test/harvests.ts';
+import { expect, test } from '@playwright/test';
+import { WARDS } from '../apps/api/test/harvests.ts';
 import { addDays, todayInKenya } from '../packages/shared/src/dates.ts';
-import { choosePlace, expectAccessible, inDatabase, newPhone, nextCode, signInAsAdmin, signUp } from './helpers.ts';
-
-/** A signed-in farmer with a harvest that can be ordered. */
-async function farmerWithHarvest(page: Page) {
-  const phone = newPhone();
-  await signUp(page, phone);
-  const listing = await inDatabase(async (database) => {
-    const { rows } = await database.query<{ id: string }>('SELECT id FROM users WHERE phone = $1', [`+254${phone.slice(1)}`]);
-    return addHarvest(database, {
-      product: 'mangoes', variety: 'Apple', unit: 'crate', grams: 20_000, quantity: 20, priceCents: 120_000,
-      wardId: WARDS.tulimani, farmerId: rows[0]?.id ?? '',
-    });
-  });
-  return { phone, listing };
-}
-
-/** Signs up on the way to somewhere else, and ends up there. */
-async function signUpAsBuyer(page: Page, phone: string) {
-  await page.getByLabel('Phone number').fill(phone);
-  await page.getByRole('button', { name: 'Send me a code' }).click();
-  await page.getByLabel('Code of 6 digits').fill(await nextCode(phone));
-  await page.getByRole('button', { name: 'Continue' }).click();
-  await page.getByLabel('Buy produce').check();
-  await page.getByLabel('Your name', { exact: true }).fill('Otieno Mfano');
-  await choosePlace(page, 'Nairobi', 'Starehe', 'Nairobi Central');
-  await page.getByRole('checkbox', { name: /I accept the/ }).check();
-  await page.getByRole('button', { name: 'Create account' }).click();
-}
+import { expectAccessible, farmerWithHarvest, inDatabase, newPhone, signInAsAdmin, signUpAsBuyer } from './helpers.ts';
 
 test('a buyer orders, the farmer accepts, the buyer pays, and they meet', async ({ page, browser }) => {
   // Two people sign up in it.

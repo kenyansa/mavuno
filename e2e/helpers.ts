@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import { stepAt, totpCode } from '../apps/api/src/lib/totp.ts';
+import { addHarvest, WARDS } from '../apps/api/test/harvests.ts';
 
 const inVar = (name: string) => fileURLToPath(new URL(`../var/${name}`, import.meta.url));
 export const SMS_FILE = inVar('e2e-sms.jsonl');
@@ -112,4 +113,31 @@ export async function usePlainMap(page: Page) {
       json: { version: 8, sources: {}, layers: [{ id: 'ground', type: 'background', paint: { 'background-color': '#dde8d5' } }] },
     }),
   );
+}
+
+/** Signs up on the way to somewhere else, and ends up there. */
+export async function signUpAsBuyer(page: Page, phone: string) {
+  await page.getByLabel('Phone number').fill(phone);
+  await page.getByRole('button', { name: 'Send me a code' }).click();
+  await page.getByLabel('Code of 6 digits').fill(await nextCode(phone));
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByLabel('Buy produce').check();
+  await page.getByLabel('Your name', { exact: true }).fill('Otieno Mfano');
+  await choosePlace(page, 'Nairobi', 'Starehe', 'Nairobi Central');
+  await page.getByRole('checkbox', { name: /I accept the/ }).check();
+  await page.getByRole('button', { name: 'Create account' }).click();
+}
+
+/** A signed-in farmer with a harvest that can be ordered. */
+export async function farmerWithHarvest(page: Page) {
+  const phone = newPhone();
+  await signUp(page, phone);
+  const listing = await inDatabase(async (database) => {
+    const { rows } = await database.query<{ id: string }>('SELECT id FROM users WHERE phone = $1', [`+254${phone.slice(1)}`]);
+    return addHarvest(database, {
+      product: 'mangoes', variety: 'Apple', unit: 'crate', grams: 20_000, quantity: 20, priceCents: 120_000,
+      wardId: WARDS.tulimani, farmerId: rows[0]?.id ?? '',
+    });
+  });
+  return { phone, listing };
 }

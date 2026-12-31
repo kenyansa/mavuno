@@ -45,6 +45,12 @@ function Found({ asked, product, place }: { asked: URLSearchParams; product: Pro
       {isPending && <p>{t('loading')}</p>}
       <Failure error={error} />
       {data?.total === 0 && <p className="mt-4">{t('search.none')}</p>}
+      {data && (
+        <p className="mt-4">
+          {t('search.orAsk')}{' '}
+          <Link to={`/requests/new?${asked}`} className={link}>{t('request.title')}</Link>
+        </p>
+      )}
       {data && data.total > 0 && (
         <>
           {data.group && unit && <Together group={data.group} asked={quantity} unit={name(unit)} wardId={place.wardId} />}

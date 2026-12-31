@@ -8,6 +8,8 @@ import {
   meSchema,
   moneyAttentionSchema,
   myListingSchema,
+  myRequestSchema,
+  nearbyRequestSchema,
   orderSchema,
   orderTermsSchema,
   payoutSchema,
@@ -18,6 +20,7 @@ import {
   signInResultSchema,
   suggestionSchema,
   wardPlaceSchema,
+  type AcceptOffers,
   type AddUnit,
   type AddVariety,
   type ConfirmHarvest,
@@ -27,6 +30,7 @@ import {
   type FarmerReason,
   type Handover,
   type Language,
+  type MakeOffer,
   type Me,
   type Order,
   type Pickup,
@@ -34,6 +38,7 @@ import {
   type RegisterInput,
   type SaveFarm,
   type SaveListing,
+  type SaveRequest,
   type SuggestInput,
 } from '@mavuno/shared';
 import { queryOptions } from '@tanstack/react-query';
@@ -109,6 +114,11 @@ export const api = {
   cancelBooking: (id: string, reason: FarmerReason) => call(z.null(), 'POST', `/me/bookings/${id}/cancel`, { reason }),
   retryTransfer: (kind: 'payout' | 'refund', id: string) => call(z.null(), 'POST', `/admin/${kind}s/${id}/retry`),
   unlockLot: (id: string) => call(z.null(), 'POST', `/admin/lots/${id}/unlock`),
+  postRequest: (input: SaveRequest) => call(z.object({ id: z.string() }), 'POST', '/me/requests', input),
+  withdrawRequest: (id: string) => call(z.null(), 'POST', `/me/requests/${id}/withdraw`),
+  acceptOffers: (id: string, input: AcceptOffers) => call(z.object({ id: z.string() }), 'POST', `/me/requests/${id}/accept`, input),
+  makeOffer: (id: string, input: MakeOffer) => call(z.object({ id: z.string() }), 'POST', `/requests/${id}/offers`, input),
+  withdrawOffer: (id: string) => call(z.null(), 'POST', `/me/offers/${id}/withdraw`),
   answerLot: (id: string, accept: boolean) => call(z.null(), 'POST', `/me/bookings/${id}/answer`, { accept }),
   signOut: () => call(z.null(), 'POST', '/auth/sign-out'),
   saveLanguage: (language: Language) => call(z.null(), 'PUT', '/me/language', { language }),
@@ -183,6 +193,20 @@ export const bookingsQuery = queryOptions({
   queryFn: () => call(z.array(bookingSchema), 'GET', '/me/bookings'),
   ...WATCHED,
 });
+export const requestsQuery = queryOptions({
+  queryKey: ['requests'],
+  queryFn: () => call(z.array(myRequestSchema), 'GET', '/me/requests'),
+  ...WATCHED,
+});
+export const requestQuery = (id: string) =>
+  queryOptions({ queryKey: ['requests', id], queryFn: () => call(myRequestSchema, 'GET', `/me/requests/${id}`), ...WATCHED });
+export const nearbyQuery = queryOptions({
+  queryKey: ['nearby'],
+  queryFn: () => call(z.array(nearbyRequestSchema), 'GET', '/requests'),
+  ...WATCHED,
+});
+export const nearbyRequestQuery = (id: string) =>
+  queryOptions({ queryKey: ['nearby', id], queryFn: () => call(nearbyRequestSchema, 'GET', `/requests/${id}`), ...WATCHED });
 export const earningsQuery = queryOptions({
   queryKey: ['earnings'],
   queryFn: () => call(z.array(payoutSchema), 'GET', '/me/earnings'),
