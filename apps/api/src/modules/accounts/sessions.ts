@@ -1,14 +1,9 @@
 import { randomBytes } from 'node:crypto';
-import type { Me } from '@mavuno/shared';
 import { sql } from 'drizzle-orm';
 import { sha256 } from '../../lib/crypto.ts';
+import type { SignedInUser } from '../../lib/access.ts';
 import type { Db } from '../../lib/db.ts';
 import { readSettings } from '../admin/index.ts';
-
-export interface SignedInUser extends Omit<Me, 'place'> {
-  sessionId: string;
-  wardId: number;
-}
 
 export interface NewSession {
   token: string;

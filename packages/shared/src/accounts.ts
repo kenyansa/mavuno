@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { optionalPublicText, publicText } from './contacts.ts';
 import { phoneSchema } from './phone.ts';
+import { wardIdSchema, wardPlaceSchema } from './places.ts';
 import { ROLES, TRADER_ROLES } from './roles.ts';
 
 export const LANGUAGES = ['sw', 'en'] as const;
@@ -29,7 +30,7 @@ export const registerSchema = z.object({
     .array(z.enum(TRADER_ROLES))
     .min(1)
     .transform((roles) => [...new Set(roles)]),
-  wardId: z.number().int().min(1).max(32_767),
+  wardId: wardIdSchema,
   language: languageSchema,
   notes: optionalPublicText(300),
   // Accepting old rules is not accepting these.
@@ -44,7 +45,7 @@ export const meSchema = z.object({
   businessName: z.string().nullable(),
   language: languageSchema,
   roles: z.array(z.enum(ROLES)),
-  place: z.object({ ward: z.string(), constituency: z.string(), county: z.string() }),
+  place: wardPlaceSchema,
 });
 export type Me = z.infer<typeof meSchema>;
 

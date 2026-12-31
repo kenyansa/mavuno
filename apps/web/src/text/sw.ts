@@ -166,6 +166,8 @@ export const sw: Words = {
     email_taken: 'Barua pepe hii inatumiwa na akaunti nyingine.',
     account_blocked: 'Akaunti hii imesimamishwa.',
     too_many_suggestions: 'Una mapendekezo kadhaa yanayosubiri. Tuma mengine tukishayajibu hayo.',
+    too_many_farms: 'Umefikisha idadi ya mashamba ambayo akaunti moja inaruhusiwa.',
+    pin_too_far: 'Hapo ni mbali na wadi uliyochagua. Angalia wadi na alama ya shamba.',
     already_decided: 'Mtu mwingine ameshaliamua hili.',
     name_taken: 'Jina hilo tayari linatumika.',
     product_needs_unit: 'Ongeza kipimo kabla ya kufungua zao hili.',

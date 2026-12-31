@@ -164,6 +164,8 @@ export const en = {
     email_taken: 'This email is used by another account.',
     account_blocked: 'This account is suspended.',
     too_many_suggestions: 'You have several suggestions waiting. Send more once we have answered those.',
+    too_many_farms: 'You have as many farms as one account may have.',
+    pin_too_far: 'That is far from the ward you chose. Check the ward and the pin.',
     already_decided: 'Someone else has decided this one already.',
     name_taken: 'That name is used already.',
     product_needs_unit: 'Add a unit before you open this product.',
