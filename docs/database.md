@@ -1529,6 +1529,19 @@ FROM searchable_listings;
 
 `PARTITION BY` says which rows to compare with. This is how a result gets "Lowest price per kg" beside it.
 
+**28. A table joined to itself, for pairs.** To put farmers together, we need to know which wards lie near each other. The same table is used twice, and each row of the answer is a pair:
+
+```sql
+SELECT a.name AS first, b.name AS other, round(ST_Distance(a.centre, b.centre) / 1000) AS km
+FROM wards a
+JOIN wards b ON a.id < b.id AND ST_DWithin(a.centre, b.centre, 30000)
+WHERE a.id IN (411, 412, 413) AND b.id IN (411, 412, 413);
+```
+
+Why `a.id < b.id`? Without it, every ward would be paired with itself, and every pair would come twice: Tulimani with Mbooni, and Mbooni with Tulimani.
+
+This is a many-to-many relation **without** a join table. A table of pairs would have to be kept right whenever a ward moved. Here the answer is worked out from the two centres, so there is nothing to keep.
+
 ### Check yourself
 
 1. Why is `wards.constituency_id` not unique, while `staff_authenticators.user_id` is?

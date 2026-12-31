@@ -55,10 +55,27 @@ const distanceKm = z.number().int();
 export const matchSchema = publicListingSchema.extend({ distanceKm, reasons: z.array(z.enum(MATCH_REASONS)) });
 export type Match = z.infer<typeof matchSchema>;
 
+/** Several harvests near each other that make up the quantity together. */
+export const groupSchema = z.object({
+  /** False when everything nearby is still less than the buyer needs. */
+  enough: z.boolean(),
+  /** How much of what was asked for this gives, in the unit that was asked for. */
+  quantity: z.number().int(),
+  parts: z.array(z.object({ match: matchSchema, units: z.number().int(), cents: z.number().int() })),
+  /** One farmer may have several harvests. */
+  farmers: z.number().int(),
+  totalCents: z.number().int(),
+  /** When all of it can be collected in one trip. */
+  days: z.object({ from: daySchema, to: daySchema }).nullable(),
+});
+export type Group = z.infer<typeof groupSchema>;
+
 export const searchResultSchema = z.object({
   /** How many there are. Only the best are sent. */
   total: z.number().int(),
   matches: z.array(matchSchema),
+  /** Only when a quantity was asked for, and it takes more than one harvest. */
+  group: groupSchema.nullable(),
 });
 export type SearchResult = z.infer<typeof searchResultSchema>;
 

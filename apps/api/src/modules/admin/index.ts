@@ -31,6 +31,9 @@ const schemas = {
   match_weight_quantity: weight,
   match_far_km: count,
   search_results: count.max(200),
+  combine_most_harvests: count.max(20),
+  combine_within_km: count,
+  combine_candidates: count.max(1000),
 };
 
 type Settings = { [Key in keyof typeof schemas]: z.infer<(typeof schemas)[Key]> };
