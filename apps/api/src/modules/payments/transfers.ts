@@ -2,7 +2,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import type { Db } from '../../lib/db.ts';
 import { audit } from '../audit/index.ts';
 import { record } from './ledger.ts';
-import type { Finding, PaymentProvider, Transfer } from './provider.ts';
+import { NotSent, type Finding, type PaymentProvider, type Transfer } from './provider.ts';
 import { payments, payouts, refunds, type PaymentRow, type PayoutRow, type RefundRow } from './tables.ts';
 
 /** What happens next is for others to decide. Each runs in the transaction that saves the news. */
@@ -86,8 +86,12 @@ export async function moveMoney(
 async function step(db: Db, provider: PaymentProvider, events: MoneyEvents, job: Job): Promise<void> {
   const { row, kind } = job;
   const transfer: Transfer = { kind, ourReference: row.ourReference, phone: row.phone, amountCents: row.amountCents };
+  const isOld = row.createdAt.getTime() < Date.now() - PROMPT_MINUTES * 60_000;
   const send = async () => {
-    const providerReference = await inTime(provider.send(transfer));
+    const providerReference = await inTime(provider.send(transfer)).catch(async (error: unknown) => {
+      if (error instanceof NotSent) await (kind === 'payment' && isOld ? finish(db, events, job, { state: 'failed' }) : putBack(db, job));
+      throw error;
+    });
     const table = TABLES[kind];
     await db
       .update(table)
@@ -99,11 +103,11 @@ async function step(db: Db, provider: PaymentProvider, events: MoneyEvents, job:
   const found = await inTime(provider.find({ ...transfer, providerReference: row.providerReference }));
   switch (found.state) {
     case 'pending':
+      // A buyer is typing a PIN and looking at the page.
+      if (kind === 'payment' && !isOld) await db.update(payments).set({ checkAt: sql`now() + interval '5 seconds'` }).where(and(eq(payments.id, row.id), eq(payments.status, 'pending')));
       return;
-    case 'unknown': {
-      const isOld = row.createdAt.getTime() < Date.now() - PROMPT_MINUTES * 60_000;
+    case 'unknown':
       return kind === 'payment' && isOld ? finish(db, events, job, { state: 'failed' }) : send();
-    }
     case 'failed':
       return finish(db, events, job, found);
     case 'succeeded':
@@ -113,13 +117,27 @@ async function step(db: Db, provider: PaymentProvider, events: MoneyEvents, job:
   }
 }
 
+/** Nothing was sent, so it waits to be sent as if for the first time. */
+async function putBack(db: Db, { kind, row }: Job): Promise<void> {
+  const table = TABLES[kind];
+  const to = kind === 'payment' ? 'created' : 'queued';
+  await db.transaction(async (tx) => {
+    const { rowCount } = await tx
+      .update(table)
+      .set({ status: to, checks: 0, checkAt: sql`now() + interval '30 seconds'` })
+      .where(and(eq(table.id, row.id), eq(table.status, 'pending')));
+    if (!rowCount) return;
+    await audit(tx, { actorId: null, action: `${kind}.status_changed`, entityType: kind, entityId: row.id, fromStatus: 'pending', toStatus: to });
+  });
+}
+
 /** Saves the end of a transfer, with everything that follows from it. Only the first to get here does anything. */
 async function finish(db: Db, events: MoneyEvents, { kind, row }: Job, end: Extract<Finding, { state: 'succeeded' | 'failed' }>): Promise<void> {
   const table = TABLES[kind];
   await db.transaction(async (tx) => {
     const { rowCount } = await tx
       .update(table)
-      .set({ status: end.state, mpesaReceipt: end.state === 'succeeded' ? end.receipt : null })
+      .set({ status: end.state, mpesaReceipt: end.state === 'failed' ? null : (end.receipt ?? sql`${table.mpesaReceipt}`) })
       .where(and(eq(table.id, row.id), eq(table.status, 'pending')));
     if (!rowCount) return;
     await audit(tx, {

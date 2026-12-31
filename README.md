@@ -37,6 +37,8 @@ npm run docker:sms   # the newest fake SMS
 npm run docker:stop
 ```
 
+M-Pesa is a fake unless you choose Safaricom's sandbox: put `MPESA_PROVIDER=daraja` and the `DARAJA_` values from `.env.example` in `.env`. Only the phone in `DARAJA_TEST_PHONE` is ever asked, for KES 1. Payouts and refunds still use the fake.
+
 ## Read more
 
 - [Database design](docs/database.md), written to be learned from

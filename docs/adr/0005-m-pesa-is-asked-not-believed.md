@@ -14,6 +14,16 @@
 - Our own reference is saved before anything is sent. If M-Pesa has never heard of it, nothing moved, and sending it again is safe.
 - If M-Pesa moved another amount than we asked for, nothing is booked. A person has to look.
 
-**For now.** `fakePaymentProvider` stands in for M-Pesa. Everything succeeds after 3 seconds, except for phone numbers that end in 0000, which always say no. The Daraja sandbox needs keys of its own, and a place behind the same two functions, `send` and `find`.
+**The fake.** Everything succeeds after 3 seconds, except for phone numbers that end in 0000, which always say no. It is the default, and the tests use it.
 
-**Cost.** Without a callback, a buyer waits a few seconds longer.
+**Daraja.** With `MPESA_PROVIDER=daraja`, buyers' payments go through Safaricom's sandbox (STK push). It differs from the fake in ways that matter:
+
+- It finds a prompt only by its own reference, which comes in the answer to our request. If that answer is lost, we do not send the prompt again, because the buyer could pay twice. We wait for the callback: its address holds our reference, and it brings M-Pesa's.
+- Only a refusal that says that nothing was sent (`NotSent`) lets us send again.
+- The status says whether it succeeded, but not the receipt. The callback brings that, before or after. We keep it to trace a payment, and decide nothing with it.
+- A result code that we do not know decides nothing. A person has to look.
+- Our accounts have made-up numbers, which may belong to real people. So only `DARAJA_TEST_PHONE` is ever asked, for one shilling.
+
+**Not yet through Daraja.** Payouts and refunds (B2C) still use the fake. Daraja reports their end only by callback, so they need a public address, and also Safaricom's certificate and a shortcode for B2C. The nightly comparison is skipped with Daraja: the list of transactions is for live accounts only.
+
+**Cost.** Without a callback, a buyer waits a few seconds longer. If the answer to a prompt is lost and there is no callback either, the payment stays open until staff look at it, and the order runs out of time.
