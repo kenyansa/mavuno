@@ -234,6 +234,8 @@ One row for each person: farmer, buyer or staff.
 | `rules_version`, `rules_accepted_at` | text, timestamptz | Which rules they accepted, and when |
 
 - **Indexes:** `payout_phone`, to flag two accounts paid on one number. The ID, phone and email are already indexed by their keys.
+- A `CHECK` makes sure that only a deleted user has no name or phone.
+- `registered_by` points to another row of **the same table**. An agent and the farmer they signed up are both users.
 
 ### `user_roles`
 What each person may do. One person can be both farmer and buyer.
@@ -243,7 +245,7 @@ What each person may do. One person can be both farmer and buyer.
 | `user_id` | uuid | **PK** part 1, **FK** → `users` |
 | `role` | text | **PK** part 2: `farmer`, `buyer`, `agent`, `support`, `admin` |
 
-- A trigger refuses to mix staff roles with `farmer` or `buyer` (rule S1).
+- A trigger refuses to mix staff roles with `farmer` or `buyer` (rule S1). A `CHECK` cannot do this, because it sees only its own row, and the answer is in the person's other rows.
 
 ### `agent_counties` *(added)*
 Join table: which counties each agent covers.
@@ -276,7 +278,7 @@ One-time codes sent by SMS. Old rows are deleted daily.
 | `id` | uuid | **PK** |
 | `phone` | text | Not a foreign key: the user may not exist yet |
 | `code_hash` | bytea | Hashed with a secret key, because 6 digits are easy to guess |
-| `ip` | inet | For the limit per address |
+| `ip` | inet | For the limit per address. Of an IPv6 address, only the network part |
 | `attempts` | smallint | At most 5 |
 | `expires_at` | timestamptz | 5 minutes |
 | `used_at` | timestamptz? | A code works once |
@@ -1020,9 +1022,13 @@ Every SMS we mean to send. It is written in the same transaction as the change t
 | `secret_params_encrypted` | bytea? | Codes. Emptied once the message is sent |
 | `status` | text | `queued`, `sending`, `sent`, `failed` |
 | `provider_reference` | text? | **UK** |
-| `attempts` | smallint | |
+| `attempts` | smallint | Given up after 5 |
+| `next_attempt_at` | timestamptz | Later after each failure. While `sending`, when to assume that the worker stopped |
+| `expires_at` | timestamptz? | Not sent after this: an old code is no use |
 
-- **Indexes:** `created_at` for `queued` rows, for the worker; `user_id`.
+- **Indexes:** `next_attempt_at` for rows still waiting, for the worker; `user_id`. The first is a **partial index**: it holds only the few waiting rows, so it stays small however many have been sent.
+- A `CHECK` refuses a `sent` or `failed` row that still holds a secret.
+- Its status changes are not copied to `audit_log`. This table is already the record.
 
 ### `ussd_sessions`
 Where a farmer is in the USSD menu, so they can continue after the line drops.
@@ -1147,7 +1153,7 @@ WHERE orders.reference = 'MV-7K3Q9';
 
 ## 11. Which phase creates what
 
-Built so far: `counties`, `constituencies`, `wards`.
+Built so far: everything in phase 0.
 
 | Phase | Tables |
 |---|---|
@@ -1229,3 +1235,78 @@ ORDER BY km;
 ```
 
 The table is joined to itself, so each copy needs its own name: `here` and `near`.
+
+### People: one-to-many, many-to-many, and no relation at all
+
+Sign up first, so that there is something to see: `npm run dev`, then use the site, or the calls in the API's tests.
+
+**6. A list inside a person.** One person can have two roles. Where do they go?
+
+A column `roles = 'farmer,buyer'` looks easy, but the database could not check the words, stop a role being there twice, or quickly find every farmer. So each role gets its own row in `user_roles`, and the pair (`user_id`, `role`) is the primary key: the same role twice is refused.
+
+```sql
+SELECT users.name, array_agg(user_roles.role) AS roles
+FROM users
+JOIN user_roles ON user_roles.user_id = users.id
+GROUP BY users.id;
+```
+
+`agent_counties`, in phase 5, has the same shape, but its second half points to another table. That makes it a true **join table**: many agents to many counties.
+
+**7. `JOIN` hides, `LEFT JOIN` shows.** Which counties have no users yet?
+
+```sql
+SELECT counties.name, count(users.id) AS people
+FROM counties
+JOIN constituencies ON constituencies.county_id = counties.id
+JOIN wards          ON wards.constituency_id = constituencies.id
+LEFT JOIN users     ON users.ward_id = wards.id
+GROUP BY counties.id
+ORDER BY people DESC, counties.name;
+```
+
+A plain `JOIN users` would drop every ward without users, and most counties would vanish from the answer. `LEFT JOIN` keeps them and fills the user's columns with `NULL`. That is also why it says `count(users.id)`, which skips `NULL`, and not `count(*)`, which would count the empty rows too.
+
+**8. Many rows, one owner.** Each device you sign in on is one row in `sessions`. Its foreign key has no index of its own unless we make one, and we did: "sign out everywhere" looks for exactly this.
+
+```sql
+SELECT users.name, sessions.created_at, sessions.revoked_at
+FROM sessions JOIN users ON users.id = sessions.user_id
+ORDER BY sessions.created_at DESC;
+```
+
+**9. A relation we chose not to have.** `sign_in_codes.phone` and `users.phone` hold the same kind of value, but there is no foreign key between them. With one, a new person could never get a first code: the code comes before the user. You may still join on the two columns. A key is a **promise** that the other row exists, not permission to compare.
+
+`audit_log.entity_id` has none for another reason: one row names a user, the next a listing. A foreign key can point to only one table. The price is that the database cannot check it.
+
+**10. Watch the rules say no.** `BEGIN` and `ROLLBACK` let you try things and leave no trace.
+
+```sql
+BEGIN;
+INSERT INTO user_roles (user_id, role) SELECT id, 'admin' FROM users LIMIT 1;
+-- ERROR: Staff may not trade
+ROLLBACK;
+
+BEGIN;
+SET LOCAL ROLE mavuno_app;  -- what the API is allowed to do
+DELETE FROM audit_log;
+-- ERROR: permission denied for table audit_log
+ROLLBACK;
+```
+
+**11. All or nothing.** Signing up writes to four tables: `users`, `user_roles`, `audit_log` and `sessions`. They share one **transaction**, so a crash half way leaves none of them. Without that, there could be a user with no role, who can do nothing and cannot sign up again because the phone is taken. The order matters too: the user comes first, because the other three point at it.
+
+### Check yourself
+
+1. Why is `wards.constituency_id` not unique, while `staff_authenticators.user_id` will be?
+2. A user moves to another ward. How many rows change?
+3. Which would hurt more: losing the index on `sessions.user_id`, or its foreign key?
+
+<details>
+<summary>Answers</summary>
+
+1. A constituency has many wards, so its ID repeats. A staff member has one authenticator, and making the foreign key the primary key too is what turns one-to-many into one-to-one.
+2. One: `users.ward_id`. The county follows by itself, because it is never copied into `users`.
+3. The key. Without the index, answers are slow but right. Without the key, a session could belong to nobody.
+
+</details>
