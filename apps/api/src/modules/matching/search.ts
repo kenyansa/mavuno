@@ -99,6 +99,12 @@ async function rank(db: Db, search: Search, asked: Need, userId: string | null, 
   return rows;
 }
 
+/** The farmers whose harvests suit a buyer best, each once. */
+export async function farmersWith(db: Db, search: Search, buyerId: string, count: number): Promise<string[]> {
+  const ranked = await rank(db, search, await needOf(db, search), buyerId, count);
+  return [...new Set(ranked.map((row) => row.farmer_id))];
+}
+
 function toMatch(row: Ranked, shown: Map<string, PublicListing>): Match | undefined {
   const listing = shown.get(row.id);
   if (!listing) return undefined;

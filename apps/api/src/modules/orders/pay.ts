@@ -2,14 +2,14 @@ import { valueOf } from '@mavuno/shared';
 import type { Keys } from '../../lib/crypto.ts';
 import type { Db } from '../../lib/db.ts';
 import { Refusal } from '../../lib/errors.ts';
-import { contactOf, peopleIn } from '../accounts/index.ts';
+import { contactOf, peopleIn, tell } from '../accounts/index.ts';
 import { bookHeld, describeListings, holdStock } from '../listings/index.ts';
 import { hasOpenPayment, recordBooking, requestPayment, returnPayment, type PaymentRow } from '../payments/index.ts';
 import { farmPlaces } from '../places/index.ts';
 import { handoverCode, hashCode } from './code.ts';
 import { lockOrder, moveLot, ownOrder } from './lots.ts';
 import type { LotRow, OrderRow } from './tables.ts';
-import { soldIn, tell } from './tell.ts';
+import { soldIn } from './tell.ts';
 
 const costOf = (lots: LotRow[]): number => lots.reduce((sum, lot) => sum + lot.depositCents + lot.feeCents, 0);
 

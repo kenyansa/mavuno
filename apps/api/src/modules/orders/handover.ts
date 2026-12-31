@@ -3,7 +3,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import { same, type Keys } from '../../lib/crypto.ts';
 import type { Db } from '../../lib/db.ts';
 import { Refusal } from '../../lib/errors.ts';
-import { receiverOf } from '../accounts/index.ts';
+import { receiverOf, tell } from '../accounts/index.ts';
 import { readSettings } from '../admin/index.ts';
 import { audit } from '../audit/index.ts';
 import { closeIfSoldOut } from '../listings/index.ts';
@@ -11,7 +11,7 @@ import { payFarmer } from '../payments/index.ts';
 import { hashCode } from './code.ts';
 import { moveLot, ownLot, promisedPickups } from './lots.ts';
 import { lots } from './tables.ts';
-import { soldIn, tell } from './tell.ts';
+import { soldIn } from './tell.ts';
 
 /** The farmer enters the code that the buyer gave at the farm. That ends the lot, and releases the deposit. */
 export async function handOver(db: Db, keys: Keys, farmerId: string, id: string, { code, quantity }: Handover): Promise<void> {

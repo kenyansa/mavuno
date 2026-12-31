@@ -14,6 +14,10 @@ const DAY_AND_HOUR = { timeZone: 'Africa/Nairobi', day: 'numeric', month: 'short
 export const clockInKenya = (moment: Date | string, language: 'sw' | 'en'): string =>
   new Intl.DateTimeFormat(language === 'sw' ? 'sw-KE' : 'en-GB', DAY_AND_HOUR).format(new Date(moment));
 
+/** A day such as "12 Jan". */
+export const dayInKenya = (day: string, language: 'sw' | 'en'): string =>
+  new Intl.DateTimeFormat(language === 'sw' ? 'sw-KE' : 'en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short' }).format(new Date(`${day}T00:00:00Z`));
+
 export function addDays(day: string, days: number): string {
   const date = new Date(`${day}T00:00:00Z`);
   date.setUTCDate(date.getUTCDate() + days);

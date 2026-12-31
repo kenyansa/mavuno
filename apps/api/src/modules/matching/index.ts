@@ -1,2 +1,3 @@
 export { matchingRoutes } from './routes.ts';
-export { listingPage } from './shown.ts';
+export { farmersWith } from './search.ts';
+export { listingPage, listingsFor } from './shown.ts';
