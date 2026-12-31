@@ -1,13 +1,8 @@
 import { expect, test } from '@playwright/test';
-import { expectAccessible, newPhone, signUp } from './helpers.ts';
+import { expectAccessible, newPhone, signUp, usePlainMap } from './helpers.ts';
 
 test('a farmer adds a farm, with a pin from the map and then from the phone', async ({ page, context }) => {
-  // The tests never use the real map: a plain colour takes its place.
-  await page.route('https://tiles.openfreemap.org/**', (route) =>
-    route.fulfill({
-      json: { version: 8, sources: {}, layers: [{ id: 'ground', type: 'background', paint: { 'background-color': '#dde8d5' } }] },
-    }),
-  );
+  await usePlainMap(page);
   await signUp(page, newPhone());
   await page.getByRole('link', { name: 'My farms' }).click();
   await expect(page.getByText('You have no farm here yet.')).toBeVisible();

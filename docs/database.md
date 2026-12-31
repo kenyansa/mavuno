@@ -515,7 +515,7 @@ Up to 5 photos for each listing.
 ### `searchable_listings` *(added)*
 A **view**: a saved query that can be read like a table. It holds no rows of its own.
 
-It joins `listings` to `products`, `farms`, `wards` and `users`, and keeps only what buyers may find: published, not hidden, not sold out, not over, confirmed if the harvest should have begun, and from an account in good standing. It gives the centre of the ward, and leaves out the farm's pin.
+It joins `listings` to `products`, `farms`, `wards` and `users`, and keeps only what buyers may find: published, not hidden, not sold out, not over, confirmed if the harvest should have begun, and from an account in good standing. It gives the county and the centre of the ward, and leaves out the farm's pin.
 
 ---
 
@@ -1162,7 +1162,7 @@ WHERE orders.reference = 'MV-7K3Q9';
 
 ## 11. Which phase creates what
 
-Built so far: everything in phases 0 and 1, and from phase 2 the view `searchable_listings`.
+Built so far: everything in phases 0 to 2.
 
 | Phase | Tables |
 |---|---|
@@ -1542,6 +1542,23 @@ Why `a.id < b.id`? Without it, every ward would be paired with itself, and every
 
 This is a many-to-many relation **without** a join table. A table of pairs would have to be kept right whenever a ward moved. Here the answer is worked out from the two centres, so there is nothing to keep.
 
+**29. Counting people, not rows.** The harvest map adds up each county, and hides a figure that rests on fewer than five farmers:
+
+```sql
+SELECT counties.name, date_trunc('week', found.harvest_from::timestamp)::date AS week,
+       count(*) AS listings, count(DISTINCT found.farmer_id) AS farmers,
+       sum(found.quantity_free::bigint * found.unit_grams) / 1000000 AS tonnes
+FROM searchable_listings AS found
+JOIN counties ON counties.id = found.county_id
+GROUP BY counties.name, week
+HAVING count(DISTINCT found.farmer_id) >= 5;
+```
+
+- `count(*)` counts listings. One farmer with five listings would pass, so the rule needs `count(DISTINCT ...)`.
+- `WHERE` chooses rows **before** they are grouped. `HAVING` chooses groups **after**. "At least five farmers" is about a group, so it cannot go in `WHERE`.
+
+You will probably get no rows, because your own database has too few farmers. Change the 5 to a 1 to see them.
+
 ### Check yourself
 
 1. Why is `wards.constituency_id` not unique, while `staff_authenticators.user_id` is?
@@ -1552,6 +1569,7 @@ This is a many-to-many relation **without** a join table. A table of pairs would
 6. "The last pickup date is after the harvest date." "A farm's owner must be a farmer." Which rule needs which tool?
 7. Could `listings` do without `farmer_id`, since the farm knows its owner?
 8. You add a column to `listings`. Can buyers see it in `searchable_listings`?
+9. "Only maize" and "only counties with more than 10 tonnes": which goes in `WHERE`, and which in `HAVING`?
 
 <details>
 <summary>Answers</summary>
@@ -1564,5 +1582,6 @@ This is a many-to-many relation **without** a join table. A table of pairs would
 6. The first compares two columns of one row: a `CHECK`. The second depends on `user_roles`, so the database would need a trigger. Here the API checks it instead, because only farmers can call that route.
 7. It could: the farmer can be found through the farm. It is kept because "my harvests" asks for it all the time, and because a booking will point to (`id`, `farmer_id`). It is safe to keep only because the two-column key makes it impossible for the copy to be wrong.
 8. No. A view gives only the columns it names, so a new private column stays private until someone adds it on purpose.
+9. "Only maize" is about one listing: `WHERE`. The tonnes are known only once a county is added up: `HAVING`.
 
 </details>

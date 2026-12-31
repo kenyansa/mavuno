@@ -1,3 +1,4 @@
+import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 
 interface Named {
@@ -34,5 +35,6 @@ export function useDay(): (day: string) => string {
 /** How far away something is, from the centre of one ward to the centre of another. */
 export function useDistance(): (km: number) => string {
   const { t } = useTranslation();
-  return (km) => (km === 0 ? t('search.sameWard') : t('search.away', { km }));
+  // The same function until the language changes, so that a map is not drawn again for nothing.
+  return useCallback((km) => (km === 0 ? t('search.sameWard') : t('search.away', { km })), [t]);
 }

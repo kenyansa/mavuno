@@ -46,7 +46,12 @@ export function Home() {
             </li>
           ))}
         </ol>
-        <p className="mt-10">{t('home.building')}</p>
+        <p className="mt-10">
+          <Link to="/harvest-map" className="font-semibold text-leaf underline underline-offset-4">
+            {t('map.homeLink')}
+          </Link>
+        </p>
+        <p className="mt-4">{t('home.building')}</p>
       </section>
     </>
   );

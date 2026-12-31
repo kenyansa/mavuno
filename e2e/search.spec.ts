@@ -1,7 +1,14 @@
 import { expect, test } from '@playwright/test';
+import type { Pool } from 'pg';
 import { addHarvest, WARDS } from '../apps/api/test/harvests.ts';
-import { addDays, todayInKenya } from '../packages/shared/src/dates.ts';
-import { choosePlace, expectAccessible, inDatabase } from './helpers.ts';
+import { addDays, mondayOf, todayInKenya } from '../packages/shared/src/dates.ts';
+import { choosePlace, expectAccessible, inDatabase, usePlainMap } from './helpers.ts';
+
+/** Takes back what an earlier run on this server listed for the same day, so that a test can be repeated. */
+const clearDay = (database: Pool, product: string, day: string) =>
+  database.query(
+    `UPDATE listings SET status = 'withdrawn' WHERE status = 'active' AND harvest_from = $2
+     AND product_id = (SELECT id FROM products WHERE slug = $1)`, [product, day]);
 
 test('a visitor finds green maize, but none from too far away', async ({ page }) => {
   const greenMaize = { product: 'maize-green', unit: 'sack', quantity: 50, priceCents: 200_000, grams: 60_000, trust: 'verified' } as const;
@@ -60,10 +67,7 @@ test('a buyer who needs 100 sacks gets a group of farmers', async ({ page }) => 
   const { rows } = await inDatabase(async (database) => {
     // The other size of screen runs this too, in the same database. Each looks for days of its own.
     const from = test.info().project.name === 'phone' ? 30 : 60;
-    // And if it ran before on this server, what it added then has to go.
-    await database.query(
-      `UPDATE listings SET status = 'withdrawn' WHERE status = 'active' AND harvest_from = $1
-       AND product_id = (SELECT id FROM products WHERE slug = 'beans')`, [day(from)]);
+    await clearDay(database, 'beans', day(from));
     for (const wardId of [WARDS.tulimani, WARDS.mbooni, WARDS.kithungo]) {
       await addHarvest(database, { ...beans, wardId, from, lastPickup: from + 10 });
     }
@@ -80,5 +84,40 @@ test('a buyer who needs 100 sacks gets a group of farmers', async ({ page }) => 
   await expect(group.getByRole('listitem')).toHaveText([/Tulimani.*40 × 90 kg sack/, /Mbooni.*40 × 90 kg sack/, /Kithungo.*20 × 90 kg sack/]);
   await expect(group.getByText('KES 900,000')).toBeVisible();
   await expect(group.getByText(/^You can collect all of it on/)).toBeVisible();
+
+  await usePlainMap(page);
+  await page.getByRole('button', { name: 'Show on a map' }).click();
+  // One for each ward, and one for where it should go.
+  await expect(page.locator('.spot')).toHaveCount(4);
+  await page.locator('.spot-here').hover();
+  await expect(page.getByText('Nairobi Central: where it should go')).toBeVisible();
   await expectAccessible(page);
+});
+
+test('the harvest map shows a county once five farmers have listed', async ({ page }) => {
+  // A Wednesday, in a week of its own for each size of screen.
+  const monday = addDays(mondayOf(todayInKenya()), test.info().project.name === 'phone' ? 21 : 35);
+  const from = (Date.parse(monday) - Date.parse(todayInKenya())) / 86_400_000 + 2;
+  await inDatabase(async (database) => {
+    const matoke = { product: 'matoke', unit: 'kg', grams: 1000, quantity: 2500, priceCents: 4000, from, lastPickup: from + 9 } as const;
+    await clearDay(database, 'matoke', addDays(monday, 2));
+    for (let count = 0; count < 5; count++) await addHarvest(database, { ...matoke, wardId: WARDS.kisumu });
+    // Too few to be shown.
+    await addHarvest(database, { ...matoke, wardId: WARDS.mombasa });
+  });
+  await usePlainMap(page);
+  await page.goto('/');
+  await page.getByRole('link', { name: 'See what will be harvested, where and when' }).click();
+  await page.getByLabel('Product').selectOption('Matoke');
+  await page.getByLabel('Week of').selectOption(monday);
+  // Five farmers with 80% of 2.5 tonnes each.
+  await expect(page.getByRole('row', { name: 'Kisumu 10 t 5' })).toBeVisible();
+  await expect(page.getByRole('row', { name: /Mombasa/ })).toHaveCount(0);
+  await expect(page.locator('.spot')).toHaveCount(1);
+  await page.locator('.spot').click();
+  await expect(page.getByText('Kisumu: 10 t from 5 farmers')).toBeVisible();
+  await expectAccessible(page);
+  // The choice is in the address, so a link shows the same.
+  await page.reload();
+  await expect(page.getByLabel('Week of')).toHaveValue(monday);
 });

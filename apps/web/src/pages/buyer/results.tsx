@@ -1,11 +1,15 @@
 import { centsPerKg, formatCents, searchSchema, type Group, type Match, type Product, type WardPlace } from '@mavuno/shared';
 import { useQuery } from '@tanstack/react-query';
+import { lazy, Suspense, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useSearchParams } from 'react-router';
-import { productsQuery, searchQuery, wardQuery } from '../../api.ts';
-import { Failure } from '../../parts/form.tsx';
+import { productsQuery, searchQuery, wardCentreQuery, wardQuery } from '../../api.ts';
+import { Failure, TextButton } from '../../parts/form.tsx';
 import { useDay, useDistance, useName } from '../../parts/names.ts';
 import { Page } from '../../parts/page.tsx';
+import type { Spot } from '../../parts/places-map.tsx';
+
+const PlacesMap = lazy(() => import('../../parts/places-map.tsx'));
 
 const link = 'inline-flex min-h-11 items-center font-semibold text-leaf underline underline-offset-4';
 
@@ -47,6 +51,7 @@ function Found({ asked, product, place }: { asked: URLSearchParams; product: Pro
           <p className="text-base text-soft">
             {t('search.order')} {data.matches.length < data.total && t('search.best', { shown: data.matches.length, total: data.total })}
           </p>
+          <ResultsMap matches={data.matches} place={place} />
           <ul className="mt-4 divide-y divide-line/40 border-y border-line/40">
             {data.matches.map((match) => (
               <Result key={match.id} match={match} wardId={place.wardId} />
@@ -55,6 +60,39 @@ function Found({ asked, product, place }: { asked: URLSearchParams; product: Pro
         </>
       )}
     </Page>
+  );
+}
+
+/** Where the results are, by ward. It opens only when asked for, to save data. */
+function ResultsMap({ matches, place }: { matches: Match[]; place: WardPlace }) {
+  const { t } = useTranslation();
+  const distance = useDistance();
+  const [isOpen, setOpen] = useState(false);
+  const here = useQuery({ ...wardCentreQuery(place.wardId), enabled: isOpen });
+  const spots = useMemo((): Spot[] => {
+    if (!here.data) return [];
+    const byWard = Map.groupBy(matches, (match) => match.place.wardId);
+    return [
+      { ...here.data, id: 0, size: 22, isHere: true, text: t('map.here', { ward: place.ward }) },
+      ...[...byWard].flatMap(([id, [first, ...rest]]): Spot[] => {
+        if (!first) return [];
+        const count = rest.length + 1;
+        const text = `${first.place.ward} · ${distance(first.distanceKm)} · ${t('search.count', { count })}`;
+        return [{ ...first.wardCentre, id, size: 32, short: String(count), text }];
+      }),
+    ];
+  }, [here.data, matches, place, t, distance]);
+  return (
+    <>
+      <TextButton aria-expanded={isOpen} onClick={() => setOpen(!isOpen)}>
+        {t(isOpen ? 'map.close' : 'map.open')}
+      </TextButton>
+      {isOpen && here.data && (
+        <Suspense fallback={<p>{t('loading')}</p>}>
+          <PlacesMap label={t('map.results')} spots={spots} closeUp />
+        </Suspense>
+      )}
+    </>
   );
 }
 

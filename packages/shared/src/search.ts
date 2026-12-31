@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { daySchema } from './dates.ts';
 import { answersSchema, listingDates, MAX_QUANTITY, namesSchema } from './listings.ts';
-import { wardPlaceSchema } from './places.ts';
+import { pointSchema, wardPlaceSchema } from './places.ts';
 
 const id = z.coerce.number().int().min(1).max(2_147_483_647);
 export const searchWardSchema = z.coerce.number().int().min(1).max(32_767);
@@ -45,6 +45,8 @@ export const publicListingSchema = z.object({
   notes: z.string().nullable(),
   photoIds: z.array(z.uuid()),
   place: wardPlaceSchema,
+  /** The middle of that ward, for the map. Never the farm. */
+  wardCentre: pointSchema,
   farmVerified: z.boolean(),
   trustLevel: z.enum(['new', 'verified', 'trusted']),
 });
@@ -86,3 +88,21 @@ export const listingPageSchema = publicListingSchema.extend({
   tooFar: z.boolean(),
 });
 export type ListingPage = z.infer<typeof listingPageSchema>;
+
+export const harvestMapQuerySchema = z.object({ productId: id });
+
+/** Expected harvests by county and week. A county with too few farmers in a week is left out. */
+export const harvestMapSchema = z.object({
+  fewestFarmers: z.number().int(),
+  weeks: z.array(
+    z.object({
+      /** A Monday. */
+      from: daySchema,
+      /** The most first. */
+      counties: z.array(
+        pointSchema.extend({ id: z.number().int(), name: z.string(), farmers: z.number().int(), kg: z.number().int() }),
+      ),
+    }),
+  ),
+});
+export type HarvestMap = z.infer<typeof harvestMapSchema>;

@@ -34,6 +34,8 @@ const schemas = {
   combine_most_harvests: count.max(20),
   combine_within_km: count,
   combine_candidates: count.max(1000),
+  harvest_map_weeks: count.max(26),
+  harvest_map_fewest_farmers: count.min(5),
 };
 
 type Settings = { [Key in keyof typeof schemas]: z.infer<(typeof schemas)[Key]> };

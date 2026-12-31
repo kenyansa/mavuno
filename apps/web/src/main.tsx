@@ -15,6 +15,7 @@ import { Farms } from './pages/farmer/farms.tsx';
 import { EditHarvest } from './pages/farmer/harvest-form.tsx';
 import { Harvest } from './pages/farmer/harvest.tsx';
 import { Harvests } from './pages/farmer/harvests.tsx';
+import { HarvestMapPage } from './pages/harvest-map.tsx';
 import { Home } from './pages/home.tsx';
 import { NotFound } from './pages/not-found.tsx';
 import { Products } from './pages/products.tsx';
@@ -51,6 +52,7 @@ createRoot(root).render(
             <Route path="harvests/new" element={<EditHarvest />} />
             <Route path="harvests/:id" element={<Harvest />} />
             <Route path="harvests/:id/change" element={<EditHarvest />} />
+            <Route path="harvest-map" element={<HarvestMapPage />} />
             <Route path="search" element={<SearchForm />} />
             <Route path="search/results" element={<Results />} />
             <Route path="listings/:id" element={<Listing />} />

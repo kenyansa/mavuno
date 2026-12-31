@@ -10,4 +10,4 @@
 - OpenFreeMap sees which area a person looks at, though not who they are or where they put the pin. The page policy allows the browser to talk to that one address only.
 - The library is large, so it is loaded only when someone opens the map.
 
-If it becomes too slow or closes, the style address in `farm-map.tsx` and the policy in `Caddyfile` are all that change. OpenFreeMap can also be run on our own server.
+If it becomes too slow or closes, the style address in `base-map.ts` and the policy in `Caddyfile` are all that change. OpenFreeMap can also be run on our own server.
