@@ -36,3 +36,16 @@ body {
     scroll-behavior: smooth;
   }
 }
+
+/* A circle on a map. The white edge keeps two apart where they overlap. */
+.spot {
+  @apply flex cursor-pointer items-center justify-center rounded-full border-2 border-white bg-leaf/85 text-sm font-bold text-white;
+}
+
+.spot-here {
+  @apply bg-maize text-ink;
+}
+
+.spot-popup .maplibregl-popup-content {
+  @apply rounded-md border border-line px-3 py-2 font-sans text-base text-ink;
+}

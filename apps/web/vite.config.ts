@@ -32,8 +32,8 @@ export default defineConfig({
       // Answers from the API are never kept by the service worker.
       workbox: {
         navigateFallbackDenylist: [/^\/api\//],
-        // The map is large, and useless without a connection. It is fetched when it is opened.
-        globIgnores: ['**/farm-map-*'],
+        // Maps are large, and useless without a connection. They are fetched when one is opened.
+        globIgnores: ['**/{base,farm,places}-map-*'],
       },
     }),
   ],

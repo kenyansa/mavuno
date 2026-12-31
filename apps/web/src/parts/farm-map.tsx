@@ -1,18 +1,8 @@
 import type { Point } from '@mavuno/shared';
-import { Map as MapLibre, NavigationControl, setWorkerUrl } from 'maplibre-gl';
-import 'maplibre-gl/dist/maplibre-gl.css';
-import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
+import type { Map as MapLibre } from 'maplibre-gl';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-
-// Loaded only when someone opens the map, because the library is larger than the rest of the app.
-
-// From our own address, which the content policy allows.
-setWorkerUrl(workerUrl);
-const STYLE = 'https://tiles.openfreemap.org/styles/liberty';
-
-/** False on an old phone without WebGL. */
-const canDraw = document.createElement('canvas').getContext('webgl2') !== null;
+import { canDraw, drawMap } from './base-map.ts';
 
 interface Props {
   centre: Point;
@@ -32,27 +22,14 @@ export default function FarmMap({ centre, zoom, onChoose }: Props) {
 
   useEffect(() => {
     if (failed || !box.current) return;
-    const made = new MapLibre({
+    const made = drawMap({
       container: box.current,
-      style: STYLE,
       center: [start.centre.longitude, start.centre.latitude],
       zoom: start.zoom,
-      maxZoom: 18,
-      dragRotate: false,
-      pitchWithRotate: false,
-      touchPitch: false,
-      attributionControl: { compact: false },
+      label,
+      onFail: () => setFailed(true),
     });
-    made.touchZoomRotate.disableRotation();
-    made.addControl(new NavigationControl({ showCompass: false }), 'top-right');
-    made.getCanvas().setAttribute('aria-label', label);
     made.on('click', (event) => made.easeTo({ center: event.lngLat }));
-    // One missing picture is no reason to give up, but a map that never appeared is.
-    let shown = false;
-    made.once('load', () => (shown = true));
-    made.on('error', () => {
-      if (!shown) setFailed(true);
-    });
     map.current = made;
     return () => {
       map.current = null;

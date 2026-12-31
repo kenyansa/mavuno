@@ -103,3 +103,12 @@ export async function choosePlace(page: Page, county: string, constituency: stri
   await page.getByLabel('Constituency', { exact: true }).selectOption(constituency);
   await page.getByLabel('Ward', { exact: true }).selectOption(ward);
 }
+
+/** The tests never use the real map: a plain colour takes its place. */
+export async function usePlainMap(page: Page) {
+  await page.route('https://tiles.openfreemap.org/**', (route) =>
+    route.fulfill({
+      json: { version: 8, sources: {}, layers: [{ id: 'ground', type: 'background', paint: { 'background-color': '#dde8d5' } }] },
+    }),
+  );
+}

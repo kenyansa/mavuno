@@ -2,6 +2,7 @@ import {
   adminProductSchema,
   apiErrorSchema,
   farmSchema,
+  harvestMapSchema,
   listingPageSchema,
   meSchema,
   myListingSchema,
@@ -137,6 +138,8 @@ export const listingsQuery = queryOptions({
 /** The query is what the address of the page says, already checked. */
 export const searchQuery = (query: string) =>
   queryOptions({ queryKey: ['search', query], queryFn: () => call(searchResultSchema, 'GET', `/search?${query}`) });
+export const harvestMapQuery = (productId: number) =>
+  queryOptions({ queryKey: ['harvest-map', productId], queryFn: () => call(harvestMapSchema, 'GET', `/harvest-map?productId=${productId}`) });
 export const listingQuery = (id: string, wardId: string | null) =>
   queryOptions({
     queryKey: ['listing', id, wardId],
