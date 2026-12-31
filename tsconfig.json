@@ -1,0 +1,19 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "types": [
+      "node"
+    ],
+    "lib": [
+      "ES2024",
+      "DOM"
+    ],
+    "incremental": true,
+    "tsBuildInfoFile": "./node_modules/.cache/tsc/mavuno.tsbuildinfo"
+  },
+  "include": [
+    "scripts",
+    "e2e",
+    "*.config.ts"
+  ]
+}
