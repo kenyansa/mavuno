@@ -1157,7 +1157,7 @@ WHERE orders.reference = 'MV-7K3Q9';
 
 ## 11. Which phase creates what
 
-Built so far: everything in phase 0, and from phase 1 `staff_authenticators` and the catalogue (`products`, `varieties`, `units`, `product_interest`, `product_suggestions`) and `farms`.
+Built so far: everything in phase 0, and from phase 1 `staff_authenticators` and the catalogue (`products`, `varieties`, `units`, `product_interest`, `product_suggestions`), `farms` and `listings`.
 
 | Phase | Tables |
 |---|---|
@@ -1410,6 +1410,65 @@ Which tool for which rule?
 | Whether another row has the same value | Unique key |
 | Anything else in other tables | Trigger, used rarely because it is easy to forget |
 
+### Listings: where the relations meet
+
+Add a farm and list a harvest on the site first. Dry maize gives the same answers as below.
+
+**19. One row, five relations.** A listing says who sells, where it grows, what it is, which kind, and how it is counted. Each is a foreign key:
+
+```sql
+SELECT users.name AS farmer, wards.name AS ward, products.name_en AS product,
+       varieties.name_en AS variety, listings.quantity_estimated, units.name_en AS unit
+FROM listings
+JOIN users          ON users.id = listings.farmer_id
+JOIN farms          ON farms.id = listings.farm_id
+JOIN wards          ON wards.id = farms.ward_id
+JOIN products       ON products.id = listings.product_id
+JOIN units          ON units.id = listings.unit_id
+LEFT JOIN varieties ON varieties.id = listings.variety_id;
+```
+
+Why is only the last one a `LEFT JOIN`? `variety_id` may be empty: matoke has no varieties. With a plain `JOIN`, every matoke listing would vanish from the answer. A useful habit: **a foreign key that may be `NULL` needs a `LEFT JOIN`.**
+
+**20. A foreign key of two columns.** Each of these keys alone could be right while the pair is nonsense: a real maize product, with a real variety, that is a mango.
+
+```sql
+BEGIN;
+UPDATE listings SET variety_id = (SELECT id FROM varieties WHERE name_en = 'Kent')
+WHERE product_id = (SELECT id FROM products WHERE slug = 'maize-dry');
+-- ERROR: insert or update on table "listings" violates foreign key constraint
+--        "listings_variety_id_product_id_fkey"
+ROLLBACK;
+```
+
+The key is (`variety_id`, `product_id`) → `varieties` (`id`, `product_id`): "there must be a row over there with this ID **and** this product". That is why `varieties` has a unique key on the pair, although `id` alone is unique already.
+
+(`farm_id`, `farmer_id`) → `farms` (`id`, `owner_id`) works the same way. Nobody can list a harvest from a neighbour's farm, even if the API had a mistake.
+
+**21. Never oversell.** Before the harvest is confirmed, only 80% can be booked:
+
+```sql
+SELECT quantity_estimated, quantity_bookable, quantity_held, quantity_booked FROM listings;
+
+BEGIN;
+UPDATE listings SET quantity_held = quantity_bookable + 1;
+-- ERROR: new row for relation "listings" violates check constraint "listings_never_oversell"
+ROLLBACK;
+```
+
+**22. Two people at the same moment.** Open two windows with `npm run db:psql`. In the first:
+
+```sql
+BEGIN;
+SELECT quantity_bookable, quantity_held FROM listings LIMIT 1 FOR UPDATE;
+```
+
+In the second, type the same two lines. It waits: `FOR UPDATE` locks the row until the first window ends its transaction. Type `ROLLBACK;` in the first, and the second goes on, with the newest values.
+
+Without the lock, both could read "2 left" and both sell 2. The lock makes them take turns, and the `CHECK` is there in case someone forgets the lock.
+
+**23. A fact that is copied on purpose.** `listings.unit_grams` is often the same as `units.grams`. Lesson 1 said to store a fact once, so why twice? Because they are two facts: what this kind of sack weighs **now**, and what it weighed **in this offer**. If an admin corrects the unit, offers already made must not change. In phase 3 the price is copied from the listing into each booking for the same reason.
+
 ### Check yourself
 
 1. Why is `wards.constituency_id` not unique, while `staff_authenticators.user_id` is?
@@ -1418,6 +1477,7 @@ Which tool for which rule?
 4. A user may rate a product from 1 to 5, once. Which table holds the rating, and what is its primary key?
 5. Can one suggestion be approved without a product? Which kind of rule decides that?
 6. "The last pickup date is after the harvest date." "A farm's owner must be a farmer." Which rule needs which tool?
+7. Could `listings` do without `farmer_id`, since the farm knows its owner?
 
 <details>
 <summary>Answers</summary>
@@ -1428,5 +1488,6 @@ Which tool for which rule?
 4. A new join table, such as `product_ratings`, with the primary key (`user_id`, `product_id`) and a column for the rating. A join table may carry facts about the pair.
 5. No. The foreign key would allow it, because it accepts `NULL`. The `CHECK` does not.
 6. The first compares two columns of one row: a `CHECK`. The second depends on `user_roles`, so the database would need a trigger. Here the API checks it instead, because only farmers can call that route.
+7. It could: the farmer can be found through the farm. It is kept because "my harvests" asks for it all the time, and because a booking will point to (`id`, `farmer_id`). It is safe to keep only because the two-column key makes it impossible for the copy to be wrong.
 
 </details>
