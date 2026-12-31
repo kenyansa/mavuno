@@ -1,7 +1,21 @@
 import { z } from 'zod';
 
 /** Each has a message in every language in the web app. */
-export const ERROR_CODES = ['invalid_input', 'not_found', 'server_error'] as const;
+export const ERROR_CODES = [
+  'invalid_input',
+  'not_found',
+  'server_error',
+  'not_signed_in',
+  'not_allowed',
+  'too_many_codes',
+  'code_wrong',
+  'code_expired',
+  'sign_up_expired',
+  'phone_taken',
+  'email_taken',
+  'account_blocked',
+  'staff_sign_in',
+] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
