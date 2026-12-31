@@ -46,3 +46,23 @@ jobs:
         with:
           name: test-results
           path: test-results
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm run setup
+      - run: npm run docker
+      # Through Caddy to the app, the API, the database and the worker.
+      - run: curl --fail --silent http://localhost:8090/sign-in | grep '<title>Mavuno</title>'
+      - run: >-
+          curl --fail --silent -H 'Origin: http://localhost:8090' -H 'Content-Type: application/json'
+          -d '{"phone":"0700000001","language":"sw"}' http://localhost:8090/api/auth/codes
+      - run: >-
+          timeout 20 sh -c 'until npm run --silent docker:sms | grep "nambari yako ni"; do sleep 1; done'
+      - run: docker compose --env-file .env -f infra/compose.yaml logs
+        if: failure()

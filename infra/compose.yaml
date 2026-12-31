@@ -1,4 +1,29 @@
+# "npm run db" starts only the database, for development. "npm run docker" starts everything.
 name: mavuno
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+
+x-api: &api
+  image: mavuno-api
+  # Built once, by "migrate".
+  pull_policy: never
+  profiles: [app]
+  restart: unless-stopped
+  init: true
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging: *logging
+  environment:
+    DATABASE_URL: postgresql://mavuno_app:${DB_APP_PASSWORD}@db:5432/mavuno
+    SECRET_KEY: ${SECRET_KEY}
+    WEB_ORIGIN: http://localhost:${WEB_PORT}
+    PORT: 4200
+    # Caddy, on Docker's private network. Nothing else can reach the API.
+    TRUST_PROXY: uniquelocal
+    FAKE_SMS_FILE: /data/sms.jsonl
 
 services:
   db:
@@ -19,9 +44,47 @@ services:
       test: pg_isready -h 127.0.0.1 -U postgres -d mavuno
       interval: 3s
       retries: 40
-    logging:
-      driver: json-file
-      options: { max-size: 10m, max-file: "3" }
+    logging: *logging
+
+  # Brings the database up to date, then stops. The rest waits for it.
+  migrate:
+    <<: *api
+    build: { context: .., dockerfile: infra/Dockerfile, target: api }
+    pull_policy: build
+    restart: "no"
+    command: [node, apps/api/src/migrate.ts]
+    environment:
+      MIGRATE_DATABASE_URL: postgresql://mavuno_owner:${DB_OWNER_PASSWORD}@db:5432/mavuno
+    depends_on:
+      db: { condition: service_healthy }
+
+  api:
+    <<: *api
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:4200/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 10s
+      start_period: 40s
+      start_interval: 1s
+
+  worker:
+    <<: *api
+    command: [node, apps/api/src/worker.ts]
+    volumes: [sms:/data]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  web:
+    image: mavuno-web
+    build: { context: .., dockerfile: infra/Dockerfile, target: web }
+    profiles: [app]
+    restart: unless-stopped
+    ports: ["127.0.0.1:${WEB_PORT}:80"]
+    depends_on:
+      api: { condition: service_healthy }
+    logging: *logging
 
 volumes:
   db:
+  sms:

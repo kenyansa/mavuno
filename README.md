@@ -19,6 +19,15 @@ npm run sms          # shows the newest fake SMS, with your sign-in code
 
 ![The home page](docs/screenshots/home.png)
 
+Or run everything in Docker, as it would be on a server, at http://localhost:8090:
+
+```sh
+npm run setup
+npm run docker
+npm run docker:sms   # the newest fake SMS
+npm run docker:stop
+```
+
 ## Read more
 
 - [Database design](docs/database.md), written to be learned from
