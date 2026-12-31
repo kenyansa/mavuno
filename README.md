@@ -13,8 +13,11 @@ npm ci
 npm run setup        # writes .env with random passwords
 npm run db           # starts PostgreSQL
 npm run db:migrate   # makes the tables, loads counties and wards
-npm run dev
+npm run dev          # http://localhost:5180
+npm run sms          # shows the newest fake SMS, with your sign-in code
 ```
+
+![The home page](docs/screenshots/home.png)
 
 ## Read more
 

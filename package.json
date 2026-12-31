@@ -14,14 +14,17 @@
     "db": "docker compose --env-file .env -f infra/compose.yaml up -d --wait db",
     "db:migrate": "npm run migrate -w @mavuno/api",
     "db:psql": "docker compose --env-file .env -f infra/compose.yaml exec db psql -U postgres mavuno",
-    "dev": "concurrently -k -n api,worker \"npm run dev -w @mavuno/api\" \"npm run dev:worker -w @mavuno/api\"",
+    "dev": "concurrently -k -n api,worker,web \"npm run dev -w @mavuno/api\" \"npm run dev:worker -w @mavuno/api\" \"npm run dev -w @mavuno/web\"",
     "sms": "node scripts/latest-sms.ts",
     "typecheck": "concurrently -m 2 -g \"npm:typecheck:*\"",
     "typecheck:root": "tsc -p .",
     "typecheck:shared": "tsc -p packages/shared",
     "typecheck:api": "tsc -p apps/api",
+    "typecheck:web": "tsc -p apps/web",
     "lint": "eslint . --cache --cache-location node_modules/.cache/eslint/",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "build": "npm run build -w @mavuno/web"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

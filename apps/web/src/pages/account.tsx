@@ -1,0 +1,42 @@
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
+import { Navigate } from 'react-router';
+import { api, meQuery } from '../api.ts';
+import { Failure, TextButton } from '../parts/form.tsx';
+import { Page } from '../parts/page.tsx';
+
+export function Account() {
+  const { t } = useTranslation();
+  const { data: me, isPending, error } = useQuery(meQuery);
+  const signOut = useMutation({
+    mutationFn: api.signOut,
+    // A fresh start, so that nothing of this person stays in memory for the next one on a shared phone.
+    onSuccess: () => window.location.assign('/'),
+  });
+
+  if (isPending) return <p className="mx-auto max-w-xl px-4 py-8">{t('loading')}</p>;
+  if (error) return <div className="mx-auto max-w-xl px-4 py-8"><Failure error={error} /></div>;
+  if (!me) return <Navigate to="/sign-in" replace />;
+
+  const roles = (['farmer', 'buyer'] as const).filter((role) => me.roles.includes(role));
+  const facts = [
+    { name: t('account.roles'), value: roles.map((role) => t(`account.${role}`)).join(', ') },
+    { name: t('account.place'), value: t('account.placeValue', me.place) },
+    ...(me.businessName ? [{ name: t('account.business'), value: me.businessName }] : []),
+  ];
+  return (
+    <Page title={t('account.title', { name: me.name })}>
+      <p>{t('account.next')}</p>
+      <dl className="my-8 divide-y divide-line/40 border-y border-line/40">
+        {facts.map(({ name, value }) => (
+          <div key={name} className="py-3 sm:flex">
+            <dt className="text-soft sm:w-40">{name}</dt>
+            <dd className="font-semibold">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <TextButton onClick={() => signOut.mutate()}>{t('account.signOut')}</TextButton>
+      <Failure error={signOut.error} />
+    </Page>
+  );
+}

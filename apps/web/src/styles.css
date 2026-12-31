@@ -1,0 +1,33 @@
+@import 'tailwindcss';
+
+@theme {
+  /* The phone's own font: nothing to download on a slow network. */
+  --font-sans: system-ui, 'Segoe UI', Roboto, 'Noto Sans', sans-serif;
+  --color-paper: #f6f8f3;
+  --color-ink: #16241c;
+  --color-soft: #4a5b50;
+  --color-line: #76877c;
+  --color-leaf: #14452f;
+  --color-leaf-dark: #0c2f1f;
+  --color-maize: #f5b82e;
+  --color-alert: #a3231a;
+}
+
+body {
+  @apply bg-paper font-sans text-lg text-ink;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-ink);
+  outline-offset: 3px;
+}
+
+.on-dark :focus-visible {
+  outline-color: var(--color-maize);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}

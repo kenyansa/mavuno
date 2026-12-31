@@ -49,6 +49,7 @@ Portfolio project: provider sandboxes and made-up data only.
 
 - `npm run setup`, `npm run db`, `npm run db:migrate`, `npm run dev`: start from nothing.
 - `npm run typecheck`, `npm run lint`, `npm test`. One file: `npx vitest run places`.
+- `npm run test:e2e`: the browser tests. Keep `node e2e/server.ts` open in another window to repeat them quickly.
 - `npm run sms`: the newest fake SMS. `npm run db:psql`: look inside the database.
 
 ## Working
