@@ -1,0 +1,42 @@
+import { useQuery } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
+import { Link, Outlet } from 'react-router';
+import { meQuery } from '../api.ts';
+import { LanguageSwitch } from './language-switch.tsx';
+
+export function Layout() {
+  const { t } = useTranslation();
+  const { data: me } = useQuery(meQuery);
+  const link = 'inline-flex min-h-11 items-center font-semibold underline-offset-4 hover:underline';
+
+  return (
+    <div className="flex min-h-dvh flex-col">
+      <a href="#content" className="sr-only bg-maize p-3 focus:not-sr-only focus:absolute focus:z-10">
+        {t('nav.skip')}
+      </a>
+      <header className="on-dark bg-leaf text-white">
+        <div className="mx-auto flex max-w-5xl items-center gap-x-4 px-4 py-2 sm:gap-x-6">
+          <Link to="/" aria-label={t('nav.home')} className="mr-auto inline-flex min-h-11 items-center gap-2 text-xl font-bold">
+            <img src="/icon.svg" alt="" className="size-9" />
+            Mavuno
+          </Link>
+          <LanguageSwitch />
+          <Link to={me ? '/account' : '/sign-in'} className={link}>
+            {me ? t('nav.account') : t('nav.signIn')}
+          </Link>
+        </div>
+      </header>
+      <main id="content" tabIndex={-1} className="flex-1 outline-none">
+        <Outlet />
+      </main>
+      <footer className="border-t border-line/40 text-base text-soft">
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-6 px-4 py-4">
+          <p className="mr-auto">{t('demo')}</p>
+          <Link to="/rules" className={`${link} text-leaf`}>
+            {t('nav.rules')}
+          </Link>
+        </div>
+      </footer>
+    </div>
+  );
+}
