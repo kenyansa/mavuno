@@ -89,10 +89,12 @@ export const en = {
     roles: 'Choose at least one.',
     wardId: 'Choose your county, constituency and ward.',
     notes: 'Use 300 letters or fewer.',
+    contact: 'Leave out phone numbers, emails and links. Contacts are shared after a deposit is paid.',
     rulesVersion: 'You need to accept the rules to join.',
   },
   errors: {
     invalid_input: 'Something is missing or wrong. Check what you entered.',
+    contact_details: 'Leave out phone numbers, emails and links.',
     not_found: 'We could not find that.',
     server_error: 'Something went wrong on our side. Try again in a moment.',
     not_signed_in: 'Sign in to continue.',

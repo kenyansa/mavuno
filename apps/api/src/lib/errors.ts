@@ -1,4 +1,4 @@
-import { apiErrorSchema, type ErrorCode } from '@mavuno/shared';
+import { apiErrorSchema, CONTACT_ISSUE, type ErrorCode } from '@mavuno/shared';
 import type { FastifyInstance } from 'fastify';
 import { hasZodFastifySchemaValidationErrors } from 'fastify-type-provider-zod';
 import pg from 'pg';
@@ -31,8 +31,10 @@ export function handleErrors(app: FastifyInstance): void {
   app.setErrorHandler((error: unknown, request, reply) => {
     if (error instanceof Refusal) return reply.status(error.status).send(body(error.code, error.fields));
     if (hasZodFastifySchemaValidationErrors(error)) {
+      // A shared contact has its own explanation, unless something else is wrong too.
+      const isContact = error.validation.every((issue) => issue.message === CONTACT_ISSUE);
       const fields = error.validation.map((issue) => issue.instancePath.split('/')[1] ?? '').filter(Boolean);
-      return reply.status(400).send(body('invalid_input', [...new Set(fields)]));
+      return reply.status(400).send(body(isContact ? 'contact_details' : 'invalid_input', [...new Set(fields)]));
     }
     // Fastify's own: bad JSON, a body that is too large, or the wrong content type.
     const status = error instanceof Error && 'statusCode' in error ? Number(error.statusCode) : 500;

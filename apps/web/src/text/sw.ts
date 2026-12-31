@@ -91,10 +91,12 @@ export const sw: Words = {
     roles: 'Chagua angalau moja.',
     wardId: 'Chagua kaunti, eneo bunge na wadi.',
     notes: 'Tumia herufi zisizozidi 300.',
+    contact: 'Usiweke namba za simu, barua pepe wala viungo. Mawasiliano hutolewa baada ya amana kulipwa.',
     rulesVersion: 'Unahitaji kukubali kanuni ili kujiunga.',
   },
   errors: {
     invalid_input: 'Kuna kitu kinakosekana au si sahihi. Angalia ulichoweka.',
+    contact_details: 'Usiweke namba za simu, barua pepe wala viungo.',
     not_found: 'Hatukukipata.',
     server_error: 'Kuna hitilafu upande wetu. Jaribu tena baada ya muda mfupi.',
     not_signed_in: 'Ingia ili kuendelea.',

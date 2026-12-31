@@ -7,11 +7,10 @@ import { api, ApiFailure, meQuery } from '../api.ts';
 import { Failure, Field, FieldError, focusFirstError, inputStyle, Submit } from '../parts/form.tsx';
 import { Page } from '../parts/page.tsx';
 import { PlaceFields } from '../parts/place-fields.tsx';
+import { foundByApi, foundHere, NO_PROBLEMS } from '../parts/problems.ts';
 import { currentLanguage } from '../text/index.ts';
 
-const FIELDS = ['roles', 'name', 'businessName', 'email', 'wardId', 'notes', 'rulesVersion'] as const;
-type FieldName = (typeof FIELDS)[number];
-const isField = (name: unknown): name is FieldName => FIELDS.some((field) => field === name);
+type FieldName = 'roles' | 'name' | 'businessName' | 'email' | 'wardId' | 'notes' | 'rulesVersion';
 
 export function SignUp() {
   const { t } = useTranslation();
@@ -19,7 +18,7 @@ export function SignUp() {
   const navigate = useNavigate();
   const queries = useQueryClient();
   const [wardId, setWardId] = useState<number | null>(null);
-  const [wrong, setWrong] = useState<ReadonlySet<FieldName>>(new Set());
+  const [problems, setProblems] = useState(NO_PROBLEMS);
   const register = useMutation({
     mutationFn: (sent: { input: RegisterInput; form: HTMLFormElement }) => api.register(sent.input),
     onSuccess: async (me) => {
@@ -27,8 +26,8 @@ export function SignUp() {
       await navigate('/account', { replace: true });
     },
     onError: (error, { form }) => {
-      if (!(error instanceof ApiFailure)) return;
-      setWrong(new Set(error.code === 'email_taken' ? ['email'] : error.fields.filter(isField)));
+      const emailTaken = error instanceof ApiFailure && error.code === 'email_taken';
+      setProblems(emailTaken ? new Map([['email', 'invalid']]) : foundByApi(error));
       focusFirstError(form);
     },
   });
@@ -49,12 +48,15 @@ export function SignUp() {
       rulesVersion: data.get('rulesVersion'),
     };
     const checked = registerSchema.safeParse(input);
-    setWrong(new Set(checked.error?.issues.map((issue) => issue.path[0]).filter(isField)));
+    setProblems(foundHere(checked.error));
     if (checked.success) register.mutate({ input: checked.data, form });
     else focusFirstError(form);
   }
 
-  const errorFor = (field: FieldName) => (wrong.has(field) ? t(`fields.${field}`) : undefined);
+  const errorFor = (field: FieldName) => {
+    const problem = problems.get(field);
+    return problem && t(problem === 'contact' ? 'fields.contact' : `fields.${field}`);
+  };
   const mustStartAgain =
     register.error instanceof ApiFailure && ['sign_up_expired', 'phone_taken'].includes(register.error.code);
   const checkbox = 'size-6 shrink-0 accent-leaf';
@@ -68,7 +70,7 @@ export function SignUp() {
           <p className="text-base text-soft">{t('signUp.rolesHint')}</p>
           {(['farmer', 'buyer'] as const).map((role) => (
             <label key={role} className="mt-2 flex min-h-12 cursor-pointer items-center gap-3 rounded-md border border-line bg-white px-3">
-              <input type="checkbox" name="roles" value={role} aria-invalid={wrong.has('roles') || undefined} className={checkbox} />
+              <input type="checkbox" name="roles" value={role} aria-invalid={problems.has('roles') || undefined} className={checkbox} />
               {t(`signUp.${role}`)}
             </label>
           ))}
@@ -93,7 +95,7 @@ export function SignUp() {
             type="checkbox"
             name="rulesVersion"
             value={RULES_VERSION}
-            aria-invalid={wrong.has('rulesVersion') || undefined}
+            aria-invalid={problems.has('rulesVersion') || undefined}
             aria-describedby={`${id}-accept-error`}
             className={`${checkbox} mt-0.5`}
           />
