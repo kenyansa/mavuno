@@ -735,7 +735,7 @@ Money from a buyer: deposit and booking fee together.
 | `checks` | integer | How often that was. The wait grows each time |
 
 - **Unique:** `order_id` for `created` and `pending` rows: only one payment prompt at a time.
-- A `CHECK` allows `succeeded` only with a receipt, and a receipt only with `succeeded`.
+- A `CHECK` refuses a receipt on a payment that was never sent, or that failed. A payment may succeed without one: M-Pesa tells the receipt separately, sometimes earlier and sometimes later. In `payouts` and `refunds` the two always come together.
 - **Indexes:** `order_id`; `check_at` for unfinished rows, for the job that talks to M-Pesa.
 - An order may have two `succeeded` rows if a late payment arrives. The extra one is refunded.
 
