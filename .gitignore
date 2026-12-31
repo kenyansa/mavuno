@@ -1,0 +1,14 @@
+node_modules/
+dist/
+coverage/
+test-results/
+playwright-report/
+var/
+*.log
+.env
+.env.*
+!.env.example
+.claude/settings.local.json
+
+# The spec stays on this machine
+plan.md
