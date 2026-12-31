@@ -1,4 +1,4 @@
-import { formatCents, type Order as OrderData } from '@mavuno/shared';
+import { formatCents, type LotStatus, type Order as OrderData } from '@mavuno/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -9,6 +9,7 @@ import { Failure, Submit, TextButton } from '../../parts/form.tsx';
 import { useClock, useName } from '../../parts/names.ts';
 import { Page } from '../../parts/page.tsx';
 import { NotFound } from '../not-found.tsx';
+import { ChangeBooking } from './change-booking.tsx';
 import { Sums } from './sums.tsx';
 
 /** One order, from the farmers' answers to the pickup. */
@@ -21,12 +22,14 @@ export function Order() {
   return <Details order={order} />;
 }
 
+const GONE = new Set<LotStatus>(['declined', 'expired', 'cancelled', 'cancelled_by_buyer', 'cancelled_by_farmer', 'refunded']);
+
 function Details({ order }: { order: OrderData }) {
   const { t } = useTranslation();
   const clock = useClock();
   const payCents = order.depositCents + order.feeCents;
   const paying = isPaying(order);
-  const goesOn = order.lots.filter((lot) => !['declined', 'expired', 'cancelled'].includes(lot.status));
+  const goesOn = order.lots.filter((lot) => !GONE.has(lot.status));
   return (
     <Page title={order.reference}>
       <div role="status">
@@ -42,11 +45,11 @@ function Details({ order }: { order: OrderData }) {
       {order.stage === 'to_pay' && !paying && <Pay id={order.id} amount={formatCents(payCents)} />}
       <ul className="mt-6 divide-y divide-line/40 border-y border-line/40">
         {order.lots.map((lot) => (
-          <LotRow key={lot.id} lot={lot} />
+          <LotRow key={lot.id} orderId={order.id} lot={lot} />
         ))}
       </ul>
       {goesOn.length > 0 && (
-        <Sums valueCents={goesOn.reduce((sum, lot) => sum + lot.valueCents, 0)} depositCents={order.depositCents} feeCents={order.feeCents} isPaid={order.stage === 'booked'} />
+        <Sums valueCents={goesOn.reduce((sum, lot) => sum + lot.valueCents, 0)} depositCents={order.depositCents} feeCents={order.feeCents} isPaid={order.stage === 'booked' || order.stage === 'ended'} />
       )}
       {order.stage === 'to_pay' && !paying && <Cancel id={order.id} />}
     </Page>
@@ -75,7 +78,7 @@ function Pay({ id, amount }: { id: string; amount: string }) {
   );
 }
 
-function LotRow({ lot }: { lot: OrderData['lots'][number] }) {
+function LotRow({ orderId, lot }: { orderId: string; lot: OrderData['lots'][number] }) {
   const { t } = useTranslation();
   const name = useName();
   const clock = useClock();
@@ -93,6 +96,8 @@ function LotRow({ lot }: { lot: OrderData['lots'][number] }) {
       <p>{t('listing.placeValue', lot.place)}</p>
       <p>{t('order.pickup')}: {clock(lot.pickupAt)}</p>
       <p className="font-semibold text-soft">{t(`order.lot.${lot.status}`)}</p>
+      {lot.quantityCollected !== null && <p>{t('order.collected', { quantity: lot.quantityCollected.toLocaleString('en-KE') })}</p>}
+      {lot.status === 'cancelled_by_farmer' && <p>{t('order.allBack')}</p>}
       {lot.contact && <ContactCard contact={lot.contact} title={t('order.yourFarmer')} />}
       {lot.code && (
         <div className="mt-3 rounded-md border-2 border-leaf bg-white p-4">
@@ -101,6 +106,7 @@ function LotRow({ lot }: { lot: OrderData['lots'][number] }) {
           <p className="text-base">{t('order.codeHint', { amount: formatCents(lot.balanceCents) })}</p>
         </div>
       )}
+      {lot.status === 'booked' && <ChangeBooking orderId={orderId} lot={lot} />}
       {lot.status === 'offered' && <p className="text-base text-soft">{t('order.answerBy', { time: clock(lot.respondBy) })}</p>}
     </li>
   );

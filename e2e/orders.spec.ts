@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { addHarvest, WARDS } from '../apps/api/test/harvests.ts';
 import { addDays, todayInKenya } from '../packages/shared/src/dates.ts';
-import { choosePlace, expectAccessible, inDatabase, newPhone, nextCode, signUp } from './helpers.ts';
+import { choosePlace, expectAccessible, inDatabase, newPhone, nextCode, signInAsAdmin, signUp } from './helpers.ts';
 
 /** A signed-in farmer with a harvest that can be ordered. */
 async function farmerWithHarvest(page: Page) {
@@ -83,6 +83,37 @@ test('a buyer orders, the farmer accepts, the buyer pays, and they meet', async 
   await farmer.reload();
   await expect(farmer.getByText('Buyer: Otieno Mfano')).toBeVisible();
   await expect(farmer.getByText(/The buyer pays you KES 10,800 at the farm/)).toBeVisible();
+
+  // Another day, while there is still time.
+  await page.getByRole('button', { name: 'Cancel this booking' }).click();
+  await expect(page.getByText(/^We send back your deposit of KES 1,200/)).toBeVisible();
+  await page.getByRole('button', { name: 'Cancel this booking' }).click();
+  await page.getByRole('button', { name: 'Change the pickup day' }).click();
+  await page.getByLabel('Pickup day').fill(addDays(todayInKenya(), 9));
+  await page.getByLabel('Pickup time').selectOption('14:00');
+  await expectAccessible(page);
+  await page.getByRole('button', { name: 'Save the new day' }).click();
+  await expect(page.getByText('The new day is saved.')).toBeVisible();
+  await expect(page.getByText(/^Pickup: .*14:00$/)).toBeVisible();
+
+  // At the farm.
+  const code = (await page.getByText(/^\d{6}$/).textContent()) ?? '';
+  await farmer.getByRole('button', { name: 'I cannot deliver' }).click();
+  await farmer.getByRole('button', { name: 'My harvest is smaller' }).click();
+  await farmer.getByRole('button', { name: 'The buyer is here: finish the pickup' }).click();
+  await expectAccessible(farmer);
+  await farmer.getByLabel("The buyer's code, 6 digits").fill(code === '000000' ? '000001' : '000000');
+  await farmer.getByRole('button', { name: 'Finish', exact: true }).click();
+  await expect(farmer.getByText(/^That code is not right. Ask the buyer/)).toBeVisible();
+  await farmer.getByLabel("The buyer's code, 6 digits").fill(code);
+  await farmer.getByRole('button', { name: 'Finish', exact: true }).click();
+  await expect(farmer.getByText('Collected', { exact: true })).toBeVisible();
+  await expect(page.getByText('Collected: 10')).toBeVisible({ timeout: 15_000 });
+
+  await farmer.goto('/account');
+  await farmer.getByRole('link', { name: 'My deposits' }).click();
+  await expect(farmer.getByText('KES 1,200')).toBeVisible();
+  await expect(farmer.getByText(/^Sent to your M-Pesa/)).toBeVisible({ timeout: 30_000 });
   await expectAccessible(farmer);
   await farmer.context().close();
 });
@@ -112,5 +143,58 @@ test('a payment fails, and the buyer changes their mind', async ({ page, browser
   await page.getByRole('button', { name: 'Cancel this order' }).click();
   await page.getByRole('button', { name: 'Yes, cancel it' }).click();
   await expect(page.getByText('Ended', { exact: true })).toBeVisible();
+  await farmer.context().close();
+});
+
+test('a smaller harvest, and a farmer whose M-Pesa refuses the money', async ({ page, browser }) => {
+  test.slow();
+  const farmer = await (await browser.newContext()).newPage();
+  const { phone, listing } = await farmerWithHarvest(farmer);
+  await inDatabase((database) =>
+    database.query('UPDATE users SET payout_phone = $2 WHERE phone = $1', [`+254${phone.slice(1)}`, `+254${phone.slice(1, 6)}0000`]),
+  );
+  await page.goto(`/listings/${listing.id}?wardId=${WARDS.nairobi}`);
+  await page.getByLabel(/^How many/).fill('10');
+  await page.getByRole('button', { name: 'Order this' }).click();
+  await signUpAsBuyer(page, newPhone());
+  await page.getByLabel('Pickup day').fill(addDays(todayInKenya(), 8));
+  await page.getByRole('button', { name: 'Send to the farmers' }).click();
+  await expect(page.getByText('Waiting for the farmers')).toBeVisible();
+  await farmer.goto('/bookings');
+  await farmer.getByRole('button', { name: 'Accept' }).click();
+  await page.getByRole('button', { name: /^Pay KES/ }).click({ timeout: 20_000 });
+  await expect(page.getByText('Your code for the farmer')).toBeVisible({ timeout: 30_000 });
+
+  await farmer.getByRole('button', { name: 'My harvest is smaller' }).click({ timeout: 20_000 });
+  await farmer.getByLabel(/^How many can you deliver/).fill('7');
+  await farmer.getByRole('button', { name: 'Tell the buyer' }).click();
+  await expect(farmer.getByText(/: 7 × /)).toBeVisible();
+  // 7 of 10: the deposit was KES 1,200 and the fee 360.
+  await expect(page.getByText('KES 1,092')).toBeVisible({ timeout: 15_000 });
+
+  const code = (await page.getByText(/^\d{6}$/).textContent()) ?? '';
+  await farmer.getByRole('button', { name: 'The buyer is here: finish the pickup' }).click();
+  await farmer.getByLabel("The buyer's code, 6 digits").fill(code);
+  await farmer.getByRole('button', { name: 'Finish', exact: true }).click();
+  await expect(farmer.getByText('Collected', { exact: true })).toBeVisible();
+  const failedPayout = () =>
+    inDatabase(async (database) => {
+      const { rows } = await database.query<{ reference: string }>(
+        `SELECT our_reference AS reference FROM payouts JOIN users ON users.id = farmer_id
+         WHERE users.phone = $1 AND payouts.status = 'failed' ORDER BY payouts.id DESC LIMIT 1`, [`+254${phone.slice(1)}`]);
+      return rows[0]?.reference ?? '';
+    });
+  await expect.poll(failedPayout, { timeout: 30_000 }).not.toBe('');
+  const reference = await failedPayout();
+
+  const staff = await (await browser.newContext()).newPage();
+  await signInAsAdmin(staff);
+  await staff.goto('/account');
+  await staff.getByRole('link', { name: 'Money to look at' }).click();
+  await expect(staff.getByText(`To a farmer ${reference}`)).toBeVisible();
+  await expectAccessible(staff);
+  await staff.getByRole('button', { name: `Send again: ${reference}` }).click();
+  await expect(staff.getByText(`To a farmer ${reference}`)).toHaveCount(0);
+  await staff.context().close();
   await farmer.context().close();
 });

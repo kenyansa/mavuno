@@ -6,6 +6,7 @@ import { ContactCard } from '../../parts/contact-card.tsx';
 import { Failure } from '../../parts/form.tsx';
 import { useClock, useName } from '../../parts/names.ts';
 import { Page } from '../../parts/page.tsx';
+import { ManageBooking } from './manage-booking.tsx';
 
 /** What buyers want from this farmer. Those that wait for an answer come first. */
 export function Bookings() {
@@ -57,8 +58,10 @@ function Row({ booking }: { booking: Booking }) {
       ) : (
         <p className="font-semibold text-soft">{t(`order.lot.${booking.status}`)}</p>
       )}
+      {booking.quantityCollected !== null && <p>{t('order.collected', { quantity: booking.quantityCollected.toLocaleString('en-KE') })}</p>}
       {booking.contact && <ContactCard contact={booking.contact} title={t('booking.yourBuyer')} />}
       {booking.status === 'booked' && <p>{t('booking.bookedNote', { amount: formatCents(booking.balanceCents) })}</p>}
+      {booking.status === 'booked' && <ManageBooking booking={booking} />}
       {booking.status === 'accepted' && (
         <p>
           {booking.paymentDueAt ? t('booking.acceptedNote', { time: clock(booking.paymentDueAt) }) : t('booking.acceptedWaiting')}
