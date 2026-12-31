@@ -6,6 +6,7 @@ import { deriveKeys } from './lib/crypto.ts';
 import { connect } from './lib/db.ts';
 import { describeError } from './lib/log.ts';
 import { cleanUpSignIn } from './modules/accounts/index.ts';
+import { expireListings } from './modules/listings/index.ts';
 import { cleanUpMessages, deliverMessages, fakeMessageProvider } from './modules/notifications/index.ts';
 
 const logger = pino({ name: 'worker' });
@@ -25,6 +26,13 @@ await boss.schedule('clean-up', '0 3 * * *', null, { tz: 'Africa/Nairobi' });
 await boss.work('clean-up', async () => {
   await cleanUpSignIn(db);
   await cleanUpMessages(db);
+});
+// Often, so that a night without power makes no difference.
+await boss.createQueue('expire-listings');
+await boss.schedule('expire-listings', '5 * * * *', null, { tz: 'Africa/Nairobi' });
+await boss.work('expire-listings', async () => {
+  const expired = await expireListings(db);
+  if (expired) logger.info({ expired }, 'Listings expired');
 });
 
 const stopping = new AbortController();
