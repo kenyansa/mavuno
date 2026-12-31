@@ -1,0 +1,26 @@
+import { inArray } from 'drizzle-orm';
+import { z } from 'zod';
+import type { Db } from '../../lib/db.ts';
+import { settings } from './tables.ts';
+
+const count = z.number().int().positive();
+
+/** Every setting and what it may be. The starting values are in the migrations. */
+const schemas = {
+  sign_in_code_minutes: count,
+  sign_in_code_tries: count,
+  sign_in_codes_per_phone_per_hour: count,
+  sign_in_codes_per_address_per_hour: count,
+  sign_up_minutes: count,
+  session_days: count,
+  message_tries: count,
+};
+
+type Settings = { [Key in keyof typeof schemas]: z.infer<(typeof schemas)[Key]> };
+
+/** Read each time, so that a change by an admin works at once. */
+export async function readSettings<Key extends keyof Settings>(db: Db, ...keys: Key[]): Promise<Pick<Settings, Key>> {
+  const rows = await db.select().from(settings).where(inArray(settings.key, keys));
+  const values = new Map(rows.map((row) => [row.key, row.value]));
+  return Object.fromEntries(keys.map((key) => [key, schemas[key].parse(values.get(key))])) as Pick<Settings, Key>;
+}

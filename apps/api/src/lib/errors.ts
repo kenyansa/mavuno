@@ -1,18 +1,27 @@
 import { apiErrorSchema, type ErrorCode } from '@mavuno/shared';
 import type { FastifyInstance } from 'fastify';
 import { hasZodFastifySchemaValidationErrors } from 'fastify-type-provider-zod';
+import pg from 'pg';
 import { describeError } from './log.ts';
 
 /** An expected refusal. The web app turns the code into words, in the user's language. */
 export class Refusal extends Error {
   readonly status: number;
   readonly code: ErrorCode;
+  readonly fields: string[] | undefined;
 
-  constructor(status: number, code: ErrorCode) {
+  constructor(status: number, code: ErrorCode, fields?: string[]) {
     super(code);
     this.status = status;
     this.code = code;
+    this.fields = fields;
   }
+}
+
+/** The name of the database rule that refused a change, if that is what went wrong. */
+export function brokenConstraint(error: unknown): string | undefined {
+  const cause = error instanceof Error && error.cause ? error.cause : error;
+  return cause instanceof pg.DatabaseError ? cause.constraint : undefined;
 }
 
 const body = (code: ErrorCode, fields?: string[]) => apiErrorSchema.parse({ error: { code, fields } });
@@ -20,7 +29,7 @@ const body = (code: ErrorCode, fields?: string[]) => apiErrorSchema.parse({ erro
 export function handleErrors(app: FastifyInstance): void {
   app.setNotFoundHandler((_request, reply) => reply.status(404).send(body('not_found')));
   app.setErrorHandler((error: unknown, request, reply) => {
-    if (error instanceof Refusal) return reply.status(error.status).send(body(error.code));
+    if (error instanceof Refusal) return reply.status(error.status).send(body(error.code, error.fields));
     if (hasZodFastifySchemaValidationErrors(error)) {
       const fields = error.validation.map((issue) => issue.instancePath.split('/')[1] ?? '').filter(Boolean);
       return reply.status(400).send(body('invalid_input', [...new Set(fields)]));
