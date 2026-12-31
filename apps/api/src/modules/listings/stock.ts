@@ -1,6 +1,8 @@
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { Db } from '../../lib/db.ts';
 import { Refusal } from '../../lib/errors.ts';
+import { audit } from '../audit/index.ts';
+import type { PromisedPickups } from './promises.ts';
 import { listings } from './tables.ts';
 
 /**
@@ -41,4 +43,36 @@ export async function bookHeld(tx: Db, id: string, quantity: number): Promise<vo
     .update(listings)
     .set({ quantityHeld: sql`${listings.quantityHeld} - ${quantity}`, quantityBooked: sql`${listings.quantityBooked} + ${quantity}` })
     .where(eq(listings.id, id));
+}
+
+/** A booking has ended without a pickup, so others can have it. */
+export async function releaseBooked(tx: Db, id: string, quantity: number): Promise<void> {
+  await tx.update(listings).set({ quantityBooked: sql`${listings.quantityBooked} - ${quantity}` }).where(eq(listings.id, id));
+}
+
+/** The farmer does not have this much after all. It is no longer booked, and nobody else can book it either. */
+export async function lowerBooked(tx: Db, id: string, quantity: number): Promise<void> {
+  await tx
+    .update(listings)
+    .set({
+      quantityBooked: sql`${listings.quantityBooked} - ${quantity}`, quantityBookable: sql`${listings.quantityBookable} - ${quantity}`,
+    })
+    .where(eq(listings.id, id));
+}
+
+/** The days on which this harvest can be collected. */
+export async function pickupDays(tx: Db, id: string): Promise<{ first: string; last: string }> {
+  const [row] = await tx.select({ first: listings.harvestFrom, last: listings.lastPickupDate }).from(listings).where(eq(listings.id, id));
+  if (!row) throw new Refusal(404, 'not_found');
+  return row;
+}
+
+/** Closes a listing once all of a certain harvest has been collected. */
+export async function closeIfSoldOut(tx: Db, promised: PromisedPickups, id: string): Promise<void> {
+  // Locked, so that of two pickups at the same moment, the second one sees the first.
+  const [row] = await tx.select().from(listings).where(eq(listings.id, id)).for('update');
+  const isSoldOut = row?.status === 'active' && row.harvestConfirmedAt && row.quantityBooked > 0 && row.quantityBooked === row.quantityBookable;
+  if (!isSoldOut || (await promised(tx, id))) return;
+  await tx.update(listings).set({ status: 'closed' }).where(and(eq(listings.id, id), eq(listings.status, 'active')));
+  await audit(tx, { actorId: null, action: 'listing.sold_out', entityType: 'listing', entityId: id, fromStatus: 'active', toStatus: 'closed' });
 }

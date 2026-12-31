@@ -1,13 +1,13 @@
 import type { Pool } from 'pg';
 import type { Db } from '../src/lib/db.ts';
 import { moneyEvents } from '../src/modules/orders/index.ts';
-import { moveMoney, type Finding, type PaymentProvider, type Transfer } from '../src/modules/payments/index.ts';
+import { moveMoney, type Finding, type Moved, type PaymentProvider, type Transfer } from '../src/modules/payments/index.ts';
 import { testKeys } from './app.ts';
 
 /** M-Pesa in a test, which can be told to misbehave. */
 export class TestMpesa implements PaymentProvider {
   /** Every transfer it accepted, by our reference. */
-  readonly taken = new Map<string, Transfer & { reference: string; receipt: string }>();
+  readonly taken = new Map<string, Transfer & Moved & { reference: string }>();
   /** How transfers end. "pending" says nothing yet. */
   outcome: 'succeeded' | 'failed' | 'pending' = 'succeeded';
   /** "lost": it does the work, but its answer never arrives. "down": it never gets the message. */
@@ -25,7 +25,7 @@ export class TestMpesa implements PaymentProvider {
     if (this.line === 'down') throw new Error('No connection');
     let one = this.taken.get(transfer.ourReference);
     if (!one) {
-      one = { ...transfer, reference: crypto.randomUUID(), receipt: `T${crypto.randomUUID().slice(0, 8)}` };
+      one = { ...transfer, reference: crypto.randomUUID(), receipt: `T${crypto.randomUUID().slice(0, 8)}`, at: new Date() };
       this.taken.set(transfer.ourReference, one);
     }
     if (this.line === 'lost') throw new Error('Timed out');
@@ -38,6 +38,10 @@ export class TestMpesa implements PaymentProvider {
     if (!one) return { state: 'unknown' };
     if (this.outcome !== 'succeeded') return { state: this.outcome };
     return { state: 'succeeded', receipt: one.receipt, amountCents: one.amountCents };
+  }
+
+  async moved(from: Date, to: Date): Promise<Moved[]> {
+    return this.outcome === 'succeeded' ? [...this.taken.values()].filter(({ at }) => at >= from && at < to) : [];
   }
 
   /** One round of the worker, as if the waiting time were over. */
