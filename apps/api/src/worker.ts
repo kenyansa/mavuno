@@ -1,0 +1,46 @@
+import { setTimeout as wait } from 'node:timers/promises';
+import { PgBoss } from 'pg-boss';
+import { pino } from 'pino';
+import { readConfig } from './config.ts';
+import { deriveKeys } from './lib/crypto.ts';
+import { connect } from './lib/db.ts';
+import { describeError } from './lib/log.ts';
+import { cleanUpSignIn } from './modules/accounts/index.ts';
+import { cleanUpMessages, deliverMessages, fakeMessageProvider } from './modules/notifications/index.ts';
+
+const logger = pino({ name: 'worker' });
+const logError = (message: string) => (error: unknown) => logger.error({ error: describeError(error) }, message);
+
+const config = readConfig();
+const keys = deriveKeys(config.SECRET_KEY);
+const { db, close } = connect(config.DATABASE_URL, logError('Lost a database connection'));
+const provider = fakeMessageProvider(config.FAKE_SMS_FILE);
+
+// Timers. The migrations made the schema, so pg-boss only adds its tables.
+const boss = new PgBoss({ connectionString: config.DATABASE_URL, schema: 'pgboss', createSchema: false, max: 2 });
+boss.on('error', logError('Timer failed'));
+await boss.start();
+await boss.createQueue('clean-up');
+await boss.schedule('clean-up', '0 3 * * *', null, { tz: 'Africa/Nairobi' });
+await boss.work('clean-up', async () => {
+  await cleanUpSignIn(db);
+  await cleanUpMessages(db);
+});
+
+const stopping = new AbortController();
+for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => stopping.abort());
+logger.info('Worker started');
+
+while (!stopping.signal.aborted) {
+  const taken = await deliverMessages(db, keys, provider, (id, error) =>
+    logger.warn({ message: id, error: describeError(error) }, 'An SMS was not sent'),
+  ).catch((error: unknown) => {
+    logError('Could not read the waiting messages')(error);
+    return 0;
+  });
+  // Nothing waiting: look again in a second.
+  if (!taken) await wait(1000, undefined, { signal: stopping.signal }).catch(() => undefined);
+}
+
+await boss.stop();
+await close();
