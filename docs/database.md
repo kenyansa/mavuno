@@ -326,6 +326,7 @@ Where produce grows and is collected.
 
 - **Unique:** (`id`, `owner_id`), so that a listing can prove the farm is the farmer's own.
 - **Indexes:** `owner_id` for "my farm"; `ward_id` for "farms to verify here".
+- **Check:** `verified_by` and `verified_at` are both empty or both filled.
 - A trigger refuses verification by the agent who registered the owner (rule S3).
 
 ---
@@ -1156,7 +1157,7 @@ WHERE orders.reference = 'MV-7K3Q9';
 
 ## 11. Which phase creates what
 
-Built so far: everything in phase 0, and from phase 1 `staff_authenticators` and the catalogue (`products`, `varieties`, `units`, `product_interest`, `product_suggestions`).
+Built so far: everything in phase 0, and from phase 1 `staff_authenticators` and the catalogue (`products`, `varieties`, `units`, `product_interest`, `product_suggestions`) and `farms`.
 
 | Phase | Tables |
 |---|---|
@@ -1373,6 +1374,42 @@ LEFT JOIN users AS admin ON admin.id = product_suggestions.decided_by;
 
 **16. An index on some of the rows.** `product_suggestions_pending_idx` holds only rows `WHERE status = 'pending'`. After a few years there may be thousands of old suggestions and five waiting: the index has five entries. This is a **partial index**. It is used only by a query that asks for the same condition.
 
+### Farms: who may be related to whom
+
+Add a farm on the site first, under "My farms".
+
+**17. Two paths to a place.** A user has a ward, and so does each of their farms. That looks like the same fact twice, but it is not: a person may live in Nairobi and farm in Makueni.
+
+```sql
+SELECT users.name, home.name AS lives_in, farms.name AS farm, land.name AS farms_in
+FROM farms
+JOIN users         ON users.id = farms.owner_id
+JOIN wards AS home ON home.id = users.ward_id
+JOIN wards AS land ON land.id = farms.ward_id;
+```
+
+Before you remove a "copy", ask whether the two could ever differ. The county, on the other hand, is stored in neither, because the ward decides it.
+
+**18. A rule that needs another table.** An agent may not verify a farm of someone they registered. A `CHECK` cannot say that: it sees one row of `farms`, and who registered the owner is in `users`. A **trigger** can look there. It is a function that the database runs by itself before it saves the row:
+
+```sql
+BEGIN;
+UPDATE farms SET verified_by = owner_id, verified_at = now();
+-- ERROR: An agent may not verify a farm of someone they registered
+ROLLBACK;
+```
+
+`users.registered_by` is a foreign key to `users` itself: one user registers many others. A table may be related to itself.
+
+Which tool for which rule?
+
+| The rule looks at | Use |
+|---|---|
+| One value, or one row | `CHECK` |
+| Whether a row exists elsewhere | Foreign key |
+| Whether another row has the same value | Unique key |
+| Anything else in other tables | Trigger, used rarely because it is easy to forget |
+
 ### Check yourself
 
 1. Why is `wards.constituency_id` not unique, while `staff_authenticators.user_id` is?
@@ -1380,6 +1417,7 @@ LEFT JOIN users AS admin ON admin.id = product_suggestions.decided_by;
 3. Which would hurt more: losing the index on `sessions.user_id`, or its foreign key?
 4. A user may rate a product from 1 to 5, once. Which table holds the rating, and what is its primary key?
 5. Can one suggestion be approved without a product? Which kind of rule decides that?
+6. "The last pickup date is after the harvest date." "A farm's owner must be a farmer." Which rule needs which tool?
 
 <details>
 <summary>Answers</summary>
@@ -1389,5 +1427,6 @@ LEFT JOIN users AS admin ON admin.id = product_suggestions.decided_by;
 3. The key. Without the index, answers are slow but right. Without the key, a session could belong to nobody.
 4. A new join table, such as `product_ratings`, with the primary key (`user_id`, `product_id`) and a column for the rating. A join table may carry facts about the pair.
 5. No. The foreign key would allow it, because it accepts `NULL`. The `CHECK` does not.
+6. The first compares two columns of one row: a `CHECK`. The second depends on `user_roles`, so the database would need a trigger. Here the API checks it instead, because only farmers can call that route.
 
 </details>

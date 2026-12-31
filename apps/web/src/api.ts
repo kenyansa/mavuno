@@ -1,8 +1,10 @@
 import {
   adminProductSchema,
   apiErrorSchema,
+  farmSchema,
   meSchema,
   placeSchema,
+  pointSchema,
   productSchema,
   signInResultSchema,
   suggestionSchema,
@@ -14,6 +16,7 @@ import {
   type Language,
   type Me,
   type RegisterInput,
+  type SaveFarm,
   type SuggestInput,
 } from '@mavuno/shared';
 import { queryOptions } from '@tanstack/react-query';
@@ -58,6 +61,8 @@ export const api = {
   editProduct: (id: number, input: EditProduct) => call(z.null(), 'PUT', `/admin/products/${id}`, input),
   addVariety: (id: number, input: AddVariety) => call(z.null(), 'POST', `/admin/products/${id}/varieties`, input),
   addUnit: (id: number, input: AddUnit) => call(z.null(), 'POST', `/admin/products/${id}/units`, input),
+  addFarm: (input: SaveFarm) => call(z.object({ id: z.string() }), 'POST', '/me/farms', input),
+  changeFarm: (id: string, input: SaveFarm) => call(z.null(), 'PUT', `/me/farms/${id}`, input),
   signOut: () => call(z.null(), 'POST', '/auth/sign-out'),
   saveLanguage: (language: Language) => call(z.null(), 'PUT', '/me/language', { language }),
 };
@@ -95,6 +100,17 @@ export const pendingSuggestionsQuery = queryOptions({
   queryKey: ['admin', 'suggestions'],
   queryFn: () => call(z.array(suggestionSchema), 'GET', '/admin/suggestions'),
 });
+
+export const farmsQuery = queryOptions({
+  queryKey: ['farms'],
+  queryFn: () => call(z.array(farmSchema), 'GET', '/me/farms'),
+});
+export const wardCentreQuery = (wardId: number) =>
+  queryOptions({
+    queryKey: ['ward-centre', wardId],
+    queryFn: () => call(pointSchema, 'GET', `/places/wards/${wardId}/centre`),
+    staleTime: Infinity,
+  });
 
 export const placesQuery = (url: string) =>
   queryOptions({

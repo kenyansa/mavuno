@@ -8,6 +8,9 @@ export default defineConfig({
   reporter: 'list',
   // Few enough for a small computer.
   workers: 2,
+  // Some tests follow two people from sign-up on, which a busy computer needs time for. Each single step
+  // still has to finish within the usual 5 seconds.
+  timeout: 60_000,
   use: {
     baseURL: 'http://localhost:5190',
     // Recording takes as long as the test itself. On your own computer, add "--trace on" when you need it.

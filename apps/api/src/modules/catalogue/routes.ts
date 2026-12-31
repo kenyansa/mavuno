@@ -11,9 +11,9 @@ import {
 import { and, eq } from 'drizzle-orm';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
+import { signedIn } from '../../lib/access.ts';
 import type { Keys } from '../../lib/crypto.ts';
 import type { Db } from '../../lib/db.ts';
-import { signedIn } from '../accounts/index.ts';
 import { addUnit, addVariety, editProduct, listProducts, listProductsForAdmin, showInterest } from './products.ts';
 import { decide, mySuggestions, pendingSuggestions, suggest } from './suggestions.ts';
 import { productInterest } from './tables.ts';

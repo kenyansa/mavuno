@@ -32,7 +32,10 @@ export function Account() {
       ]
     : isStaff
       ? []
-      : [{ to: '/products', text: t('nav.products') }];
+      : [
+          ...(me.roles.includes('farmer') ? [{ to: '/farms', text: t('farm.list') }] : []),
+          { to: '/products', text: t('nav.products') },
+        ];
   return (
     <Page title={t('account.title', { name: me.name })}>
       <p>{t(isStaff ? 'account.staff' : 'account.next')}</p>

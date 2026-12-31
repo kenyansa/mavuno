@@ -1,11 +1,20 @@
-import type { Role } from '@mavuno/shared';
+import type { Me, Role } from '@mavuno/shared';
 import type { FastifyInstance } from 'fastify';
 import { Refusal } from './errors.ts';
 
 /** Who may call a route: anyone, anyone signed in, or only people with one of these roles. */
 export type Access = 'public' | 'signed-in' | readonly Role[];
 
+export interface SignedInUser extends Omit<Me, 'place'> {
+  sessionId: string;
+  wardId: number;
+}
+
 declare module 'fastify' {
+  interface FastifyRequest {
+    /** Set on every route that is not public. */
+    user: SignedInUser | null;
+  }
   interface FastifyContextConfig {
     access?: Access;
   }
@@ -19,6 +28,7 @@ const PUBLIC_ROUTES = new Set([
   'GET /api/places/counties',
   'GET /api/places/counties/:id/constituencies',
   'GET /api/places/constituencies/:id/wards',
+  'GET /api/places/wards/:id/centre',
   'POST /api/auth/codes',
   'POST /api/auth/sign-in',
   'POST /api/auth/register',
@@ -44,4 +54,10 @@ export function refuseOtherSites(app: FastifyInstance, webOrigin: string): void 
     const { origin } = request.headers;
     if (request.method !== 'GET' && origin && origin !== webOrigin) throw new Refusal(403, 'not_allowed');
   });
+}
+
+/** The user of a route that is not public. */
+export function signedIn(user: SignedInUser | null): SignedInUser {
+  if (!user) throw new Refusal(401, 'not_signed_in');
+  return user;
 }

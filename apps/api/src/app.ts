@@ -10,7 +10,7 @@ import type { Db } from './lib/db.ts';
 import { handleErrors } from './lib/errors.ts';
 import { accountRoutes, checkAccess } from './modules/accounts/index.ts';
 import { catalogueRoutes } from './modules/catalogue/index.ts';
-import { placesRoutes } from './modules/places/index.ts';
+import { farmRoutes, placesRoutes } from './modules/places/index.ts';
 
 export interface Services {
   db: Db;
@@ -42,6 +42,7 @@ export async function buildApp({ db, config, logger }: Services): Promise<Fastif
   });
 
   await app.register(placesRoutes, { db, prefix: '/api/places' });
+  await app.register(farmRoutes, { db, prefix: '/api' });
   const keys = deriveKeys(config.SECRET_KEY);
   await app.register(catalogueRoutes, { db, keys, prefix: '/api' });
   await app.register(accountRoutes, {

@@ -16,6 +16,8 @@ export const ERROR_CODES = [
   'email_taken',
   'account_blocked',
   'too_many_suggestions',
+  'too_many_farms',
+  'pin_too_far',
   'already_decided',
   'name_taken',
   'product_needs_unit',

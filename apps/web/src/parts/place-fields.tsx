@@ -1,4 +1,4 @@
-import type { Place } from '@mavuno/shared';
+import type { Place, WardPlace } from '@mavuno/shared';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -47,20 +47,29 @@ function Choice({ label, url, value, error, onChange }: ChoiceProps) {
   );
 }
 
+interface PlaceFieldsProps {
+  title: string;
+  hint?: string;
+  /** What is chosen at first. */
+  start?: WardPlace;
+  error: string | undefined;
+  onChange: (wardId: number | null) => void;
+}
+
 /** County, then constituency, then ward. */
-export function PlaceFields({ error, onChange }: { error: string | undefined; onChange: (wardId: number | null) => void }) {
+export function PlaceFields({ title, hint, start, error, onChange }: PlaceFieldsProps) {
   const { t } = useTranslation();
-  const [county, setCounty] = useState('');
-  const [constituency, setConstituency] = useState('');
-  const [ward, setWard] = useState('');
+  const [county, setCounty] = useState(String(start?.countyId ?? ''));
+  const [constituency, setConstituency] = useState(String(start?.constituencyId ?? ''));
+  const [ward, setWard] = useState(String(start?.wardId ?? ''));
   // The error belongs to the first choice that is still missing.
   const missing = !county ? 'county' : !constituency ? 'constituency' : 'ward';
   const errorFor = (name: string) => (name === missing ? error : undefined);
 
   return (
     <fieldset className="mt-8">
-      <legend className="text-xl font-bold">{t('signUp.place')}</legend>
-      <p className="text-base text-soft">{t('signUp.placeHint')}</p>
+      <legend className="text-xl font-bold">{title}</legend>
+      {hint && <p className="text-base text-soft">{hint}</p>}
       <Choice
         label={t('signUp.county')}
         url="counties"
