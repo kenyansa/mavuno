@@ -14,7 +14,8 @@ export const ERROR_CODES = [
   'phone_taken',
   'email_taken',
   'account_blocked',
-  'staff_sign_in',
+  'authenticator_wrong',
+  'authenticator_expired',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];

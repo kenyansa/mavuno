@@ -3,11 +3,11 @@ import { sql } from 'drizzle-orm';
 import type { Db } from '../../lib/db.ts';
 import { brokenConstraint, Refusal } from '../../lib/errors.ts';
 import { audit } from '../audit/index.ts';
-import { startSession } from './sessions.ts';
+import { startSession, type NewSession } from './sessions.ts';
 import { userRoles } from './tables.ts';
 
 /** Creates the account and signs it in. The phone number must have been verified. */
-export async function register(db: Db, phone: string, input: Registration): Promise<{ token: string; days: number }> {
+export async function register(db: Db, phone: string, input: Registration): Promise<NewSession> {
   try {
     return await db.transaction(async (tx) => {
       const { rows } = await tx.execute<{ id: string }>(sql`
@@ -26,7 +26,7 @@ export async function register(db: Db, phone: string, input: Registration): Prom
         toStatus: 'active',
         details: { roles: input.roles, rulesVersion: input.rulesVersion },
       });
-      return startSession(tx, id);
+      return startSession(tx, id, 'trader');
     });
   } catch (error) {
     const constraint = brokenConstraint(error);

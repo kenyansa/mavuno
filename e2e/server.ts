@@ -1,12 +1,13 @@
 // The whole app on its own ports, with a database to throw away. It can run beside "npm run dev".
 import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
-import { rmSync } from 'node:fs';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { startPostgres } from '../apps/api/test/postgres.ts';
-import { SMS_FILE } from './sms.ts';
+import { ENV_FILE, SMS_FILE } from './helpers.ts';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
+mkdirSync(`${root}var`, { recursive: true });
 rmSync(SMS_FILE, { force: true });
 
 // People get the built app, so that is what is tested.
@@ -27,6 +28,7 @@ const env = {
   PORT: '4210',
   WEB_PORT: '5190',
 };
+writeFileSync(ENV_FILE, JSON.stringify(env));
 const children = [
   run('node', ['apps/api/src/server.ts'], env),
   run('node', ['apps/api/src/worker.ts'], env),

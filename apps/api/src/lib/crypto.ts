@@ -5,14 +5,14 @@ export interface Keys {
   codes: Buffer;
   /** Encrypts values that must be read again later. */
   data: Buffer;
-  /** Signs the proof that someone has just verified a phone number. */
-  signUp: Buffer;
+  /** Signs the proof that someone has just entered a correct SMS code. */
+  passes: Buffer;
 }
 
 /** One secret to look after, but a separate key for each job. */
 export function deriveKeys(secret: string): Keys {
   const derive = (use: string) => Buffer.from(hkdfSync('sha256', Buffer.from(secret, 'base64'), '', `mavuno ${use}`, 32));
-  return { codes: derive('codes'), data: derive('data'), signUp: derive('sign-up') };
+  return { codes: derive('codes'), data: derive('data'), passes: derive('passes') };
 }
 
 export const sha256 = (text: string): Buffer => createHash('sha256').update(text).digest();

@@ -2,9 +2,11 @@ import { Writable } from 'node:stream';
 import { sql } from 'drizzle-orm';
 import { pino } from 'pino';
 import { describe, expect, test } from 'vitest';
-import { Browser, newPhone, person, receiveSms, testApp } from '../../../test/app.ts';
+import { Browser, newPhone, person, receiveSms, testApp, testKeys } from '../../../test/app.ts';
 import { testDatabase } from '../../../test/database.ts';
-import { cleanUpSignIn } from './index.ts';
+import { decrypt } from '../../lib/crypto.ts';
+import { stepAt, totpCode } from '../../lib/totp.ts';
+import { addStaff, cleanUpSignIn } from './index.ts';
 
 const { db, owner } = await testDatabase();
 const app = await testApp({ db });
@@ -175,13 +177,72 @@ describe('signing in', () => {
     expect((await user.call('GET', '/me')).status).toBe(expected === 200 ? 200 : 401);
     expect((await browser('10.0.0.3').signIn(phone)).status).toBe(expected);
   });
+});
 
-  test('staff cannot sign in until the authenticator is built', async () => {
+describe('staff', () => {
+  /** A new admin, up to the point of being asked for the app. */
+  async function admin() {
     const phone = newPhone();
-    await browser().signUp(phone);
-    await owner.query(`DELETE FROM user_roles USING users WHERE users.id = user_id AND phone = $1`, [phone]);
-    await owner.query(`INSERT INTO user_roles (user_id, role) SELECT id, 'admin' FROM users WHERE phone = $1`, [phone]);
-    expect(await browser().signIn(phone)).toEqual(refused(403, 'staff_sign_in'));
+    const id = await addStaff(db, { phone, name: 'Amina Mfano', role: 'admin', wardId: 1, language: 'en' });
+    const user = browser('10.0.3.1');
+    const { body } = await user.signIn(phone);
+    const { setupUri } = body as { setupUri: string | null };
+    return { id, phone, user, setupUri };
+  }
+  async function appCode(userId: string, stepsFromNow = 0) {
+    const { rows } = await owner.query<{ secret: Buffer }>(
+      `SELECT secret_encrypted AS secret FROM staff_authenticators WHERE user_id = $1`,
+      [userId],
+    );
+    const secret = Buffer.from(String(decrypt(testKeys.data, rows[0]?.secret ?? Buffer.alloc(0))), 'base64');
+    return totpCode(secret, stepAt(Date.now()) + stepsFromNow);
+  }
+
+  test('need their authenticator app as well as the SMS', async () => {
+    const { id, phone, user, setupUri } = await admin();
+    expect(setupUri).toMatch(/^otpauth:\/\/totp\/Mavuno:Amina%20Mfano\?secret=[A-Z2-7]{32}&/);
+    // The SMS code alone opens nothing.
+    expect(await user.call('GET', '/me')).toEqual(refused(401, 'not_signed_in'));
+
+    expect(await user.call('POST', '/auth/authenticator', { code: await appCode(id) })).toMatchObject({
+      status: 200,
+      body: { roles: ['admin'] },
+    });
+    expect((await user.call('GET', '/me')).status).toBe(200);
+    const { rows } = await owner.query(
+      `SELECT round(extract(epoch FROM expires_at - now()) / 3600)::int AS hours FROM sessions WHERE user_id = $1`,
+      [id],
+    );
+    expect(rows).toEqual([{ hours: 12 }]);
+    // Once it is set up, a stolen SMS code does not show the secret again.
+    expect((await browser('10.0.3.1').signIn(phone)).body).toEqual({ status: 'authenticator', setupUri: null });
+  });
+
+  test('cannot use a code from the app twice', async () => {
+    const { id, phone, user } = await admin();
+    const code = await appCode(id);
+    expect((await user.call('POST', '/auth/authenticator', { code })).status).toBe(200);
+    const thief = browser('10.0.3.1');
+    await thief.signIn(phone);
+    expect(await thief.call('POST', '/auth/authenticator', { code })).toEqual(refused(400, 'authenticator_wrong'));
+    expect((await thief.call('POST', '/auth/authenticator', { code: await appCode(id, 1) })).status).toBe(200);
+  });
+
+  test('get five tries for each SMS, even all at once', async () => {
+    const { id, user } = await admin();
+    const right = await appCode(id);
+    const guesses = await Promise.all(
+      Array.from({ length: 9 }, () => user.call('POST', '/auth/authenticator', { code: wrong(right) })),
+    );
+    expect(guesses.filter((guess) => guess.status === 400)).toHaveLength(5);
+    expect(await user.call('POST', '/auth/authenticator', { code: right })).toEqual(refused(403, 'authenticator_expired'));
+  });
+
+  test('cannot use a pass meant for signing up', async () => {
+    const user = browser('10.0.3.1');
+    await user.signIn(newPhone());
+    user.cookies.set('mavuno_staff', user.cookies.get('mavuno_sign_up') ?? '');
+    expect(await user.call('POST', '/auth/authenticator', { code: '123456' })).toEqual(refused(403, 'authenticator_expired'));
   });
 });
 

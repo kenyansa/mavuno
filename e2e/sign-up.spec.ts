@@ -1,24 +1,5 @@
-import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
-import { smsTo } from './sms.ts';
-
-/** A made-up number that no other test uses. */
-const newPhone = () => `07${Math.floor(Math.random() * 1e8).toString().padStart(8, '0')}`;
-
-async function nextCode(phone: string, count = 1): Promise<string> {
-  const number = `+254${phone.slice(1)}`;
-  await expect.poll(() => smsTo(number).length, { timeout: 15_000 }).toBe(count);
-  return /\d{6}/.exec(smsTo(number).at(-1) ?? '')?.[0] ?? '';
-}
-
-async function expectAccessible(page: Page) {
-  const { violations } = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-    .analyze();
-  expect(violations.map(({ id, nodes }) => `${id}: ${nodes.map((node) => node.html).join(' | ')}`)).toEqual([]);
-  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  expect(overflow, 'the page scrolls sideways').toBe(0);
-}
+import { expect, test } from '@playwright/test';
+import { expectAccessible, newPhone, nextCode, smsTo } from './helpers.ts';
 
 const words = {
   en: {

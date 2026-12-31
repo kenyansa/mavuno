@@ -292,7 +292,9 @@ The authenticator app that staff also need. One-to-one with `users`, because its
 |---|---|---|
 | `user_id` | uuid | **PK**, **FK** → `users` |
 | `secret_encrypted` | bytea | |
-| `confirmed_at` | timestamptz? | |
+| `confirmed_at` | timestamptz? | Set by the first correct code. After that the secret is never shown again |
+| `tries` | smallint | At most 5 for each SMS code |
+| `last_step` | bigint? | The last code used, so that none works twice |
 
 ### `identity_checks` *(added)*
 National ID checks for the Verified badge. Kept away from `users`, so that ordinary code never loads an ID number.
@@ -1153,7 +1155,7 @@ WHERE orders.reference = 'MV-7K3Q9';
 
 ## 11. Which phase creates what
 
-Built so far: everything in phase 0.
+Built so far: everything in phase 0, and `staff_authenticators`.
 
 | Phase | Tables |
 |---|---|
@@ -1296,9 +1298,22 @@ ROLLBACK;
 
 **11. All or nothing.** Signing up writes to four tables: `users`, `user_roles`, `audit_log` and `sessions`. They share one **transaction**, so a crash half way leaves none of them. Without that, there could be a user with no role, who can do nothing and cannot sign up again because the phone is taken. The order matters too: the user comes first, because the other three point at it.
 
+**12. One-to-one.** Add a member of staff with `npm run staff -- 0700000009 admin "Amina Mfano"`, sign in as them, then look:
+
+```sql
+SELECT users.name, user_roles.role, staff_authenticators.confirmed_at
+FROM users
+JOIN user_roles                ON user_roles.user_id = users.id
+LEFT JOIN staff_authenticators ON staff_authenticators.user_id = users.id;
+```
+
+`staff_authenticators.user_id` is a foreign key **and** the primary key. As a foreign key it must name a real user. As a primary key it cannot repeat. Together: at most one authenticator each.
+
+Why not put the secret in `users`? Nearly every query reads `users`, and almost no user is staff. Apart, the secret is loaded only by the code that checks it, and `users` has no column that is empty for everybody else.
+
 ### Check yourself
 
-1. Why is `wards.constituency_id` not unique, while `staff_authenticators.user_id` will be?
+1. Why is `wards.constituency_id` not unique, while `staff_authenticators.user_id` is?
 2. A user moves to another ward. How many rows change?
 3. Which would hurt more: losing the index on `sessions.user_id`, or its foreign key?
 

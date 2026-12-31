@@ -13,6 +13,8 @@ const schemas = {
   sign_in_codes_per_address_per_hour: count,
   sign_up_minutes: count,
   session_days: count,
+  staff_sign_in_minutes: count,
+  staff_session_hours: count,
   message_tries: count,
 };
 

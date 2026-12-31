@@ -36,3 +36,9 @@ export const signInCodes = pgTable('sign_in_codes', {
   usedAt: time('used_at'),
   createdAt: time('created_at').notNull(),
 });
+
+export const staffAuthenticators = pgTable('staff_authenticators', {
+  userId: uuid('user_id').primaryKey(),
+  secretEncrypted: bytea('secret_encrypted').notNull(),
+  confirmedAt: time('confirmed_at'),
+});

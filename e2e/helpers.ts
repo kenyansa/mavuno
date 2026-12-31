@@ -1,0 +1,68 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, type Page } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { stepAt, totpCode } from '../apps/api/src/lib/totp.ts';
+
+const inVar = (name: string) => fileURLToPath(new URL(`../var/${name}`, import.meta.url));
+export const SMS_FILE = inVar('e2e-sms.jsonl');
+/** How to reach the test app's database. Written by server.ts. */
+export const ENV_FILE = inVar('e2e-env.json');
+
+/** Every SMS sent to this number, oldest first. */
+export function smsTo(phone: string): string[] {
+  if (!existsSync(SMS_FILE)) return [];
+  return readFileSync(SMS_FILE, 'utf8')
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => JSON.parse(line) as { phone: string; text: string })
+    .filter((sms) => sms.phone === phone)
+    .map((sms) => sms.text);
+}
+
+/** A made-up number that no other test uses. */
+export const newPhone = () => `07${Math.floor(Math.random() * 1e8).toString().padStart(8, '0')}`;
+
+export async function nextCode(phone: string, count = 1): Promise<string> {
+  const number = `+254${phone.slice(1)}`;
+  await expect.poll(() => smsTo(number).length, { timeout: 15_000 }).toBe(count);
+  return /\d{6}/.exec(smsTo(number).at(-1) ?? '')?.[0] ?? '';
+}
+
+export async function expectAccessible(page: Page) {
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  expect(violations.map(({ id, nodes }) => `${id}: ${nodes.map((node) => node.html).join(' | ')}`)).toEqual([]);
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow, 'the page scrolls sideways').toBe(0);
+}
+
+/** Goes from the first page of sign-in to whatever follows the SMS code. */
+export async function enterSmsCode(page: Page, phone: string, count = 1) {
+  await page.goto('/sign-in');
+  await page.getByLabel('Phone number').fill(phone);
+  await page.getByRole('button', { name: 'Send me a code' }).click();
+  await page.getByLabel('Code of 6 digits').fill(await nextCode(phone, count));
+  await page.getByRole('button', { name: 'Continue' }).click();
+}
+
+/** Signs in a new admin, who sets up the authenticator on the way. */
+export async function signInAsAdmin(page: Page) {
+  const phone = newPhone();
+  const env = JSON.parse(readFileSync(ENV_FILE, 'utf8')) as Record<string, string>;
+  execFileSync('node', ['apps/api/src/add-staff.ts', phone, 'admin', 'Amina Mfano'], { env: { ...process.env, ...env } });
+  await enterSmsCode(page, phone);
+  await expect(page.getByRole('img', { name: 'QR code for your authenticator app' })).toBeVisible();
+  await expectAccessible(page);
+  const key = (await page.locator('.font-mono').textContent()) ?? '';
+  await page.getByLabel('Code from the app').fill(totpCode(fromBase32(key), stepAt(Date.now())));
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('heading', { name: 'Welcome, Amina Mfano' })).toBeVisible();
+}
+
+function fromBase32(text: string): Buffer {
+  const bits = Array.from(text, (letter) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(letter).toString(2).padStart(5, '0')).join('');
+  return Buffer.from((bits.match(/.{8}/g) ?? []).map((byte) => parseInt(byte, 2)));
+}
