@@ -1,7 +1,7 @@
 import type { Pool } from 'pg';
 import type { Db } from '../src/lib/db.ts';
 import { moneyEvents } from '../src/modules/orders/index.ts';
-import { moveMoney, type Finding, type Moved, type PaymentProvider, type Transfer } from '../src/modules/payments/index.ts';
+import { moveMoney, NotSent, type Finding, type Moved, type PaymentProvider, type Transfer } from '../src/modules/payments/index.ts';
 import { testKeys } from './app.ts';
 
 /** M-Pesa in a test, which can be told to misbehave. */
@@ -10,8 +10,13 @@ export class TestMpesa implements PaymentProvider {
   readonly taken = new Map<string, Transfer & Moved & { reference: string }>();
   /** How transfers end. "pending" says nothing yet. */
   outcome: 'succeeded' | 'failed' | 'pending' = 'succeeded';
-  /** "lost": it does the work, but its answer never arrives. "down": it never gets the message. */
-  line: 'good' | 'lost' | 'down' = 'good';
+  /**
+   * "lost": it does the work, but its answer never arrives. "down": it never gets the message.
+   * "busy": it says at once that it will not do it.
+   */
+  line: 'good' | 'lost' | 'down' | 'busy' = 'good';
+  /** Like Daraja: it never tells the receipt, and knows a transfer only by its own reference. */
+  likeDaraja = false;
   readonly #db: Db;
   readonly #owner: Pool;
   readonly trouble: string[] = [];
@@ -22,6 +27,7 @@ export class TestMpesa implements PaymentProvider {
   }
 
   async send(transfer: Transfer): Promise<string> {
+    if (this.line === 'busy') throw new NotSent('Busy');
     if (this.line === 'down') throw new Error('No connection');
     let one = this.taken.get(transfer.ourReference);
     if (!one) {
@@ -32,12 +38,13 @@ export class TestMpesa implements PaymentProvider {
     return one.reference;
   }
 
-  async find({ ourReference }: Transfer): Promise<Finding> {
+  async find({ ourReference, providerReference }: Transfer & { providerReference: string | null }): Promise<Finding> {
     if (this.line !== 'good') throw new Error('Timed out');
+    if (this.likeDaraja && !providerReference) return { state: 'pending' };
     const one = this.taken.get(ourReference);
     if (!one) return { state: 'unknown' };
     if (this.outcome !== 'succeeded') return { state: this.outcome };
-    return { state: 'succeeded', receipt: one.receipt, amountCents: one.amountCents };
+    return { state: 'succeeded', receipt: this.likeDaraja ? null : one.receipt, amountCents: one.amountCents };
   }
 
   async moved(from: Date, to: Date): Promise<Moved[]> {

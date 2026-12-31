@@ -15,11 +15,12 @@ interface Ours extends Record<string, unknown> {
 /**
  * Compares one day's movements in our ledger with those at M-Pesa, both ways, and keeps what does not
  * agree. The two clocks differ, so whatever one side has on that day may be on the day before or after
- * at the other. Safe to repeat.
+ * at the other. Safe to repeat. Gives null if there is nothing to compare with.
  */
-export async function compareWithMpesa(db: Db, provider: PaymentProvider, day: string): Promise<MpesaDifference[]> {
+export async function compareWithMpesa(db: Db, provider: PaymentProvider, day: string): Promise<MpesaDifference[] | null> {
   const start = (which: string) => new Date(`${which}T00:00:00+03:00`);
   const theirs = await provider.moved(start(addDays(day, -1)), start(addDays(day, 2)));
+  if (!theirs) return null;
   const isOnDay = (at: Date) => at >= start(day) && at < start(addDays(day, 1));
 
   const { rows: ours } = await db.execute<Ours>(sql`

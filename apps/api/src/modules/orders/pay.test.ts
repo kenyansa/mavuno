@@ -49,8 +49,18 @@ async function accepted() {
   };
   return { farmer, buyer, harvest, id, lotId, read, pay, stock };
 }
-const callback = (reference: string, secret = callbackSecret(testKeys)) =>
-  new Browser(app, db, '10.9.0.1').call('POST', `/mpesa/callbacks/${secret}`, { reference });
+/** What Daraja sends when a prompt has ended. */
+const callback = (one: { ourReference: string; reference: string; receipt: string } | undefined, secret = callbackSecret(testKeys)) =>
+  new Browser(app, db, '10.9.0.1').call('POST', `/mpesa/callbacks/${secret}/${one?.ourReference}`, {
+    Body: {
+      stkCallback: {
+        MerchantRequestID: '1', CheckoutRequestID: one?.reference, ResultCode: 0, ResultDesc: 'In words',
+        CallbackMetadata: { Item: [{ Name: 'Amount', Value: 1 }, { Name: 'MpesaReceiptNumber', Value: one?.receipt }, { Name: 'Balance' }] },
+      },
+    },
+  });
+const receiptOf = async (reference: string | undefined) =>
+  (await owner.query<{ mpesa_receipt: string | null }>('SELECT mpesa_receipt FROM payments WHERE our_reference = $1', [reference])).rows[0]?.mpesa_receipt;
 const refused = (status: number, code: string) => expect.objectContaining({ status, body: { error: { code } } }) as unknown;
 const entries = async (table: string) => Number((await owner.query<{ count: string }>(`SELECT count(*) FROM ${table}`)).rows[0]?.count);
 const difference = (after: Record<string, number>, before: Record<string, number>) =>
@@ -115,7 +125,7 @@ test('repeated callbacks, and many workers, book and record once', async () => {
   const { read, pay, stock } = await accepted();
   await pay();
   await mpesa.round();
-  const [reference = ''] = [...mpesa.taken.values()].map((one) => one.reference);
+  const [reference] = [...mpesa.taken.values()];
   const recorded = await entries('ledger_entries');
   await Promise.all([1, 2, 3].map(() => callback(reference)));
   await Promise.all([1, 2, 3, 4].map(() => mpesa.work()));
@@ -136,17 +146,79 @@ test('a callback is not believed: M-Pesa is asked', async () => {
   const { read, pay } = await accepted();
   await pay();
   await mpesa.round();
-  const [reference = ''] = [...mpesa.taken.values()].map((one) => one.reference);
+  const [reference] = [...mpesa.taken.values()];
   expect(await callback(reference, 'a-guess')).toEqual(refused(404, 'not_found'));
   mpesa.outcome = 'pending';
   expect((await callback(reference)).status).toBe(200);
   expect(await mpesa.work()).toBe(1);
   expect(await read()).toMatchObject({ stage: 'to_pay', payment: 'pending' });
   // One that nobody has ever heard of does no harm either.
-  expect((await callback('unknown')).status).toBe(200);
+  expect((await callback({ ourReference: 'MVP-UNKNOWN', reference: 'unknown', receipt: 'X' })).status).toBe(200);
   mpesa.outcome = 'succeeded';
   await mpesa.settle();
   expect((await read()).stage).toBe('booked');
+});
+
+test('the receipt comes only with the callback, before or after the answer', async () => {
+  for (const isEarly of [true, false]) {
+    mpesa = new TestMpesa(db, owner);
+    mpesa.likeDaraja = true;
+    const { read, pay } = await accepted();
+    await pay();
+    await mpesa.round();
+    const [one] = [...mpesa.taken.values()];
+    if (isEarly) await callback(one);
+    await mpesa.settle();
+    expect((await read()).stage).toBe('booked');
+    expect(await receiptOf(one?.ourReference)).toBe(isEarly ? one?.receipt : null);
+    const money = await balances(owner);
+    await callback(one);
+    expect(await receiptOf(one?.ourReference)).toBe(one?.receipt);
+    // Someone else's reference on our payment changes nothing.
+    await callback(one && { ...one, reference: 'another', receipt: 'ANOTHER' });
+    expect(await receiptOf(one?.ourReference)).toBe(one?.receipt);
+    expect(await balances(owner)).toEqual(money);
+  }
+});
+
+test('the answer to our request is lost: the buyer is asked once, and the callback finds the payment', async () => {
+  mpesa.likeDaraja = true;
+  const { read, pay } = await accepted();
+  await pay();
+  mpesa.line = 'lost';
+  await mpesa.round();
+  mpesa.line = 'good';
+  for (let round = 0; round < 3; round += 1) await mpesa.round();
+  // However long it takes.
+  await owner.query(`UPDATE payments SET created_at = now() - interval '11 minutes' WHERE status = 'pending'`);
+  await mpesa.round();
+  expect(await read()).toMatchObject({ stage: 'to_pay', payment: 'pending' });
+  expect(mpesa.taken.size).toBe(1);
+  await callback([...mpesa.taken.values()][0]);
+  await mpesa.settle();
+  expect((await read()).stage).toBe('booked');
+  expect(mpesa.taken.size).toBe(1);
+});
+
+test('M-Pesa says that it sent nothing: the prompt goes out a little later, or not at all', async () => {
+  mpesa.likeDaraja = true;
+  mpesa.line = 'busy';
+  const one = await accepted();
+  await one.pay();
+  await mpesa.round();
+  await mpesa.round();
+  expect(await one.read()).toMatchObject({ payment: 'created' });
+  mpesa.line = 'good';
+  await mpesa.settle();
+  expect((await one.read()).stage).toBe('booked');
+
+  const other = await accepted();
+  await other.pay();
+  mpesa.line = 'busy';
+  await owner.query(`UPDATE payments SET created_at = now() - interval '11 minutes' WHERE status = 'created'`);
+  await mpesa.round();
+  expect(await other.read()).toMatchObject({ stage: 'to_pay', payment: 'failed' });
+  expect(mpesa.taken.size).toBe(1);
 });
 
 test('no callback at all: the worker finds out by itself', async () => {

@@ -1,10 +1,10 @@
 import type { PaymentStatus } from '@mavuno/shared';
-import { and, desc, eq, inArray, or, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import type { Db } from '../../lib/db.ts';
 import { audit } from '../audit/index.ts';
 import { record } from './ledger.ts';
 import { newReference } from './reference.ts';
-import { payments, payouts, refunds, type PaymentRow } from './tables.ts';
+import { payments, refunds, type PaymentRow } from './tables.ts';
 
 const OPEN = ['created', 'pending'] as const;
 
@@ -72,14 +72,16 @@ export async function returnPayment(tx: Db, payment: PaymentRow): Promise<void> 
 }
 
 /**
- * M-Pesa says that something has happened. Anyone could send that, so it only makes us ask M-Pesa sooner.
- * This is also why the same message twice, or much too late, changes nothing.
+ * M-Pesa says that a payment has ended. Anyone could send that, so it only makes us ask M-Pesa sooner.
+ * This is also why the same message twice, or much too late, changes nothing. What is kept from it are two
+ * things that M-Pesa tells in no other way: its own reference, if we never got it, and the receipt.
  */
-export async function lookSooner(db: Db, reference: string): Promise<void> {
-  for (const table of [payments, payouts, refunds]) {
-    await db
-      .update(table)
-      .set({ checkAt: sql`now()` })
-      .where(and(or(eq(table.ourReference, reference), eq(table.providerReference, reference)), eq(table.status, 'pending')));
-  }
+export async function lookSooner(db: Db, ourReference: string, { providerReference, receipt }: { providerReference: string; receipt: string | null }): Promise<void> {
+  const isIt = and(
+    eq(payments.ourReference, ourReference),
+    or(isNull(payments.providerReference), eq(payments.providerReference, providerReference)),
+  );
+  const kept = { providerReference, mpesaReceipt: sql`coalesce(${payments.mpesaReceipt}, ${receipt})` };
+  await db.update(payments).set({ ...kept, checkAt: sql`now()` }).where(and(isIt, eq(payments.status, 'pending')));
+  await db.update(payments).set(kept).where(and(isIt, eq(payments.status, 'succeeded')));
 }

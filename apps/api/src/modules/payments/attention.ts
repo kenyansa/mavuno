@@ -22,7 +22,7 @@ export async function moneyAttention(db: Db): Promise<Omit<MoneyAttention, 'lock
   const { rows: slow } = await db.execute<MoneyAttention['slow'][number] & Record<string, unknown>>(sql`
     SELECT * FROM (
       SELECT 'payment' AS kind, our_reference AS reference, amount_cents::float8 AS "amountCents", created_at FROM payments WHERE status IN ('created', 'pending')
-      UNION ALL SELECT 'payout', our_reference, amount_cents::float8, created_at FROM payouts WHERE status = 'pending' OR (status = 'queued' AND check_at < now() - interval '1 hour')
+      UNION ALL SELECT 'payout', our_reference, amount_cents::float8, created_at FROM payouts WHERE status = 'pending' OR (status = 'queued' AND check_at < now() + interval '2 minutes')
       UNION ALL SELECT 'refund', our_reference, amount_cents::float8, created_at FROM refunds WHERE status IN ('queued', 'pending')
     ) AS waiting
     WHERE created_at < now() - make_interval(mins => ${SLOW_MINUTES}) ORDER BY created_at LIMIT 100`);

@@ -9,7 +9,7 @@ import { describeError } from './lib/log.ts';
 import { cleanUpSignIn } from './modules/accounts/index.ts';
 import { expireListings } from './modules/listings/index.ts';
 import { expireHolds, expireOffers, moneyEvents } from './modules/orders/index.ts';
-import { compareWithMpesa, fakePaymentProvider, moveMoney } from './modules/payments/index.ts';
+import { choosePaymentProvider, compareWithMpesa, moveMoney } from './modules/payments/index.ts';
 import { cleanUpMessages, deliverMessages, fakeMessageProvider } from './modules/notifications/index.ts';
 
 const logger = pino({ name: 'worker' });
@@ -19,7 +19,7 @@ const config = readConfig();
 const keys = deriveKeys(config.SECRET_KEY);
 const { db, close } = connect(config.DATABASE_URL, logError('Lost a database connection'));
 const provider = fakeMessageProvider(config.FAKE_SMS_FILE);
-const mpesa = fakePaymentProvider(config.FAKE_MPESA_FILE);
+const mpesa = choosePaymentProvider(config, keys);
 const events = moneyEvents(keys);
 
 // Timers. The migrations made the schema, so pg-boss only adds its tables.
@@ -54,13 +54,13 @@ await boss.work('compare-with-mpesa', async () => {
   for (const daysAgo of [3, 2, 1]) {
     const day = addDays(todayInKenya(), -daysAgo);
     const differences = await compareWithMpesa(db, mpesa, day);
-    if (differences.length) logger.error({ day, differences }, 'Our ledger and M-Pesa do not agree');
+    if (differences?.length) logger.error({ day, differences }, 'Our ledger and M-Pesa do not agree');
   }
 });
 
 const stopping = new AbortController();
 for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => stopping.abort());
-logger.info('Worker started');
+logger.info({ mpesa: config.MPESA_PROVIDER }, 'Worker started');
 
 while (!stopping.signal.aborted) {
   const sent = await deliverMessages(db, keys, provider, (id, error) =>
