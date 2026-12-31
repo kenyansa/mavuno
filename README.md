@@ -19,6 +19,10 @@ npm run sms          # shows the newest fake SMS, with your sign-in code
 
 ![The home page](docs/screenshots/home.png)
 
+The harvest map shows what can be booked, by county and week:
+
+![The harvest map, with a circle for each county](docs/screenshots/harvest-map.png)
+
 Or run everything in Docker, as it would be on a server, at http://localhost:8090:
 
 ```sh
