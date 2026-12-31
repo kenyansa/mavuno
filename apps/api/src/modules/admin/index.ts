@@ -27,6 +27,7 @@ const schemas = {
   listing_max_days_ahead: count,
   unconfirmed_bookable_percent: count.max(100),
   harvest_confirm_days_before: count,
+  harvest_reminders: count,
   match_weight_distance: weight,
   match_weight_price: weight,
   match_weight_reliability: weight,
