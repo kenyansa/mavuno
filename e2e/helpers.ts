@@ -79,3 +79,10 @@ export async function signUp(page: Page, phone: string) {
   await page.getByRole('button', { name: 'Create account' }).click();
   await expect(page.getByRole('heading', { name: 'Welcome, Wanjiru Mfano' })).toBeVisible();
 }
+
+/** Adds a farm without a pin, in the ward given at sign-up. */
+export async function addFarm(page: Page) {
+  await page.goto('/farms/new');
+  await page.getByRole('button', { name: 'Save farm' }).click();
+  await expect(page.getByRole('heading', { name: 'My farms' })).toBeVisible();
+}

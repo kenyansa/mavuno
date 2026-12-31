@@ -3,6 +3,7 @@ import {
   apiErrorSchema,
   farmSchema,
   meSchema,
+  myListingSchema,
   placeSchema,
   pointSchema,
   productSchema,
@@ -10,6 +11,7 @@ import {
   suggestionSchema,
   type AddUnit,
   type AddVariety,
+  type ConfirmHarvest,
   type Decision,
   type EditProduct,
   type ErrorCode,
@@ -17,6 +19,7 @@ import {
   type Me,
   type RegisterInput,
   type SaveFarm,
+  type SaveListing,
   type SuggestInput,
 } from '@mavuno/shared';
 import { queryOptions } from '@tanstack/react-query';
@@ -63,6 +66,11 @@ export const api = {
   addUnit: (id: number, input: AddUnit) => call(z.null(), 'POST', `/admin/products/${id}/units`, input),
   addFarm: (input: SaveFarm) => call(z.object({ id: z.string() }), 'POST', '/me/farms', input),
   changeFarm: (id: string, input: SaveFarm) => call(z.null(), 'PUT', `/me/farms/${id}`, input),
+  addListing: (input: SaveListing) => call(z.object({ id: z.string() }), 'POST', '/me/listings', input),
+  changeListing: (id: string, input: SaveListing) => call(z.null(), 'PUT', `/me/listings/${id}`, input),
+  publishListing: (id: string) => call(z.null(), 'POST', `/me/listings/${id}/publish`, { declared: true }),
+  confirmHarvest: (id: string, input: ConfirmHarvest) => call(z.null(), 'POST', `/me/listings/${id}/confirm`, input),
+  withdrawListing: (id: string) => call(z.null(), 'POST', `/me/listings/${id}/withdraw`),
   signOut: () => call(z.null(), 'POST', '/auth/sign-out'),
   saveLanguage: (language: Language) => call(z.null(), 'PUT', '/me/language', { language }),
 };
@@ -104,6 +112,10 @@ export const pendingSuggestionsQuery = queryOptions({
 export const farmsQuery = queryOptions({
   queryKey: ['farms'],
   queryFn: () => call(z.array(farmSchema), 'GET', '/me/farms'),
+});
+export const listingsQuery = queryOptions({
+  queryKey: ['listings'],
+  queryFn: () => call(z.array(myListingSchema), 'GET', '/me/listings'),
 });
 export const wardCentreQuery = (wardId: number) =>
   queryOptions({
