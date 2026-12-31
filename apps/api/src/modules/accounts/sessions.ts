@@ -1,0 +1,48 @@
+import { randomBytes } from 'node:crypto';
+import type { Me } from '@mavuno/shared';
+import { sql } from 'drizzle-orm';
+import { sha256 } from '../../lib/crypto.ts';
+import type { Db } from '../../lib/db.ts';
+import { readSettings } from '../admin/index.ts';
+
+export interface SignedInUser extends Omit<Me, 'place'> {
+  sessionId: string;
+  wardId: number;
+}
+
+/** Signs a user in, and gives the secret for their cookie. Only its hash is saved. */
+export async function startSession(tx: Db, userId: string): Promise<{ token: string; days: number }> {
+  const { session_days: days } = await readSettings(tx, 'session_days');
+  const token = randomBytes(32).toString('base64url');
+  await tx.execute(sql`
+    INSERT INTO sessions (user_id, token_hash, expires_at)
+    VALUES (${userId}, ${sha256(token)}, now() + make_interval(days => ${days}))`);
+  return { token, days };
+}
+
+/** Whether an account may be used now. A suspension ends by itself at its time. */
+export const mayUseAccount = sql`(users.status IN ('active', 'limited') OR (users.status = 'suspended' AND users.status_until <= now()))`;
+
+export async function findSession(db: Db, token: string): Promise<SignedInUser | null> {
+  const { rows } = await db.execute<SignedInUser & Record<string, unknown>>(sql`
+    SELECT sessions.id AS "sessionId", users.id, users.name, users.business_name AS "businessName",
+           users.language, users.ward_id AS "wardId",
+           ARRAY(SELECT role FROM user_roles WHERE user_id = users.id ORDER BY role) AS roles
+    FROM sessions JOIN users ON users.id = sessions.user_id
+    WHERE sessions.token_hash = ${sha256(token)}
+      AND sessions.revoked_at IS NULL AND sessions.expires_at > now()
+      AND ${mayUseAccount}`);
+  return rows[0] ?? null;
+}
+
+export async function endSession(db: Db, sessionId: string): Promise<void> {
+  await db.execute(sql`UPDATE sessions SET revoked_at = now() WHERE id = ${sessionId} AND revoked_at IS NULL`);
+}
+
+/** Deletes codes more than a day old, and sessions that ended long ago. */
+export async function cleanUpSignIn(db: Db): Promise<void> {
+  await db.execute(sql`DELETE FROM sign_in_codes WHERE created_at < now() - interval '1 day'`);
+  await db.execute(sql`
+    DELETE FROM sessions
+    WHERE expires_at < now() - interval '30 days' OR revoked_at < now() - interval '30 days'`);
+}

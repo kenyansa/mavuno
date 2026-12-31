@@ -1,25 +1,34 @@
+import cookie from '@fastify/cookie';
 import swagger from '@fastify/swagger';
 import { sql } from 'drizzle-orm';
-import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify';
+import Fastify, { type FastifyBaseLogger, type FastifyInstance } from 'fastify';
 import { jsonSchemaTransform, serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 import type { Config } from './config.ts';
-import { requireAccessRules } from './lib/access.ts';
+import { refuseOtherSites, requireAccessRules } from './lib/access.ts';
+import { deriveKeys } from './lib/crypto.ts';
 import type { Db } from './lib/db.ts';
 import { handleErrors } from './lib/errors.ts';
+import { accountRoutes, checkAccess } from './modules/accounts/index.ts';
 import { placesRoutes } from './modules/places/index.ts';
 
 export interface Services {
   db: Db;
   config: Config;
-  logger?: FastifyServerOptions['logger'];
+  logger?: FastifyBaseLogger;
 }
 
-export async function buildApp({ db, config, logger = false }: Services): Promise<FastifyInstance> {
-  const app = Fastify({ logger, trustProxy: config.TRUST_PROXY ?? false, bodyLimit: 64 * 1024 });
+export async function buildApp({ db, config, logger }: Services): Promise<FastifyInstance> {
+  const app = Fastify({
+    ...(logger ? { loggerInstance: logger } : {}),
+    trustProxy: config.TRUST_PROXY ?? false, bodyLimit: 64 * 1024,
+  });
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
   requireAccessRules(app);
   handleErrors(app);
+  refuseOtherSites(app, config.WEB_ORIGIN);
+  await app.register(cookie);
+  checkAccess(app, db);
 
   await app.register(swagger, {
     openapi: { info: { title: 'Mavuno', version: '1' } },
@@ -32,5 +41,11 @@ export async function buildApp({ db, config, logger = false }: Services): Promis
   });
 
   await app.register(placesRoutes, { db, prefix: '/api/places' });
+  await app.register(accountRoutes, {
+    db,
+    keys: deriveKeys(config.SECRET_KEY),
+    secureCookies: config.WEB_ORIGIN.startsWith('https:'),
+    prefix: '/api',
+  });
   return app;
 }
