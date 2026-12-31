@@ -1,11 +1,14 @@
 import {
   adminProductSchema,
   apiErrorSchema,
+  bookingSchema,
   farmSchema,
   harvestMapSchema,
   listingPageSchema,
   meSchema,
   myListingSchema,
+  orderSchema,
+  orderTermsSchema,
   placeSchema,
   pointSchema,
   productSchema,
@@ -21,6 +24,7 @@ import {
   type ErrorCode,
   type Language,
   type Me,
+  type PlaceOrder,
   type RegisterInput,
   type SaveFarm,
   type SaveListing,
@@ -89,6 +93,9 @@ export const api = {
       throw error;
     }),
   removePhoto: (listingId: string, id: string) => call(z.null(), 'DELETE', `/me/listings/${listingId}/photos/${id}`),
+  placeOrder: (input: PlaceOrder) => call(z.object({ id: z.string() }), 'POST', '/me/orders', input),
+  cancelOrder: (id: string) => call(z.null(), 'POST', `/me/orders/${id}/cancel`),
+  answerLot: (id: string, accept: boolean) => call(z.null(), 'POST', `/me/bookings/${id}/answer`, { accept }),
   signOut: () => call(z.null(), 'POST', '/auth/sign-out'),
   saveLanguage: (language: Language) => call(z.null(), 'PUT', '/me/language', { language }),
 };
@@ -134,6 +141,24 @@ export const farmsQuery = queryOptions({
 export const listingsQuery = queryOptions({
   queryKey: ['listings'],
   queryFn: () => call(z.array(myListingSchema), 'GET', '/me/listings'),
+});
+/** Someone else may answer or pay at any moment, so these are read again while the page is open. */
+const WATCHED = { refetchInterval: 10_000, staleTime: 0 };
+export const orderTermsQuery = queryOptions({
+  queryKey: ['order-terms'],
+  queryFn: () => call(orderTermsSchema, 'GET', '/order-terms'),
+});
+export const ordersQuery = queryOptions({
+  queryKey: ['orders'],
+  queryFn: () => call(z.array(orderSchema), 'GET', '/me/orders'),
+  ...WATCHED,
+});
+export const orderQuery = (id: string) =>
+  queryOptions({ queryKey: ['orders', id], queryFn: () => call(orderSchema, 'GET', `/me/orders/${id}`), ...WATCHED });
+export const bookingsQuery = queryOptions({
+  queryKey: ['bookings'],
+  queryFn: () => call(z.array(bookingSchema), 'GET', '/me/bookings'),
+  ...WATCHED,
 });
 /** The query is what the address of the page says, already checked. */
 export const searchQuery = (query: string) =>

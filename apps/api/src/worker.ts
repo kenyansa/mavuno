@@ -7,6 +7,7 @@ import { connect } from './lib/db.ts';
 import { describeError } from './lib/log.ts';
 import { cleanUpSignIn } from './modules/accounts/index.ts';
 import { expireListings } from './modules/listings/index.ts';
+import { expireHolds, expireOffers } from './modules/orders/index.ts';
 import { cleanUpMessages, deliverMessages, fakeMessageProvider } from './modules/notifications/index.ts';
 
 const logger = pino({ name: 'worker' });
@@ -33,6 +34,13 @@ await boss.schedule('expire-listings', '5 * * * *', null, { tz: 'Africa/Nairobi'
 await boss.work('expire-listings', async () => {
   const expired = await expireListings(db);
   if (expired) logger.info({ expired }, 'Listings expired');
+});
+
+await boss.createQueue('expire-orders');
+await boss.schedule('expire-orders', '* * * * *');
+await boss.work('expire-orders', async () => {
+  const ended = (await expireOffers(db, keys)) + (await expireHolds(db, keys));
+  if (ended) logger.info({ ended }, 'Orders ran out of time');
 });
 
 const stopping = new AbortController();

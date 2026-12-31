@@ -6,16 +6,18 @@ import { Navigate, useNavigate } from 'react-router';
 import { renderSVG } from 'uqr';
 import { api, meQuery } from '../api.ts';
 import { Failure, Field, focusFirstError, inputStyle, Submit, TextButton, typedIn } from '../parts/form.tsx';
+import { useNextPage } from '../parts/next-page.ts';
 import { Page } from '../parts/page.tsx';
 import { changeLanguage, currentLanguage } from '../text/index.ts';
 
 export function SignIn() {
   const { data: me } = useQuery(meQuery);
+  const { next } = useNextPage();
   const [phone, setPhone] = useState('');
   const [sent, setSent] = useState(false);
   const [staff, setStaff] = useState<{ setupUri: string | null } | null>(null);
 
-  if (me) return <Navigate to="/account" replace />;
+  if (me) return <Navigate to={next} replace />;
   if (staff) return <AuthenticatorStep setupUri={staff.setupUri} />;
   // Each step is its own page, with its own heading for focus to move to.
   return sent ? (
@@ -73,6 +75,7 @@ interface CodeStepProps {
 function CodeStep({ phone, onOtherPhone, onStaff }: CodeStepProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const { query } = useNextPage();
   const queries = useQueryClient();
   const [invalid, setInvalid] = useState(false);
   const again = useMutation({ mutationFn: () => api.sendCode(phone, currentLanguage()) });
@@ -80,7 +83,7 @@ function CodeStep({ phone, onOtherPhone, onStaff }: CodeStepProps) {
     mutationFn: (code: string) => api.signIn(phone, code),
     onMutate: () => again.reset(),
     onSuccess: async (result) => {
-      if (result.status === 'new') return navigate('/sign-up');
+      if (result.status === 'new') return navigate(`/sign-up${query}`);
       if (result.status === 'authenticator') return onStaff(result);
       await changeLanguage(result.me.language);
       queries.setQueryData(meQuery.queryKey, result.me);

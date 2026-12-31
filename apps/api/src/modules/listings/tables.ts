@@ -24,6 +24,7 @@ export const listings = pgTable('listings', {
   answers: jsonb().$type<Answers>().notNull(),
   notes: text(),
   declaredAt: time('declared_at'),
+  hiddenAt: time('hidden_at'),
   status: text({ enum: LISTING_STATUSES }).notNull().default('draft'),
 });
 export type ListingRow = typeof listings.$inferSelect;

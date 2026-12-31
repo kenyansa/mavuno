@@ -618,7 +618,8 @@ One purchase by one buyer.
 | `buyer_id` | uuid | **FK** → `users` |
 | `request_id` | uuid? | **FK** → `requests`, if it began as one |
 | `fee_rate_bps`, `deposit_rate_bps` | integer | Rates on that day: 300 = 3%. Later changes do not touch old orders |
-| `payment_due_at` | timestamptz? | 2 hours after the buyer may pay |
+| `fee_minimum_cents` | bigint | The smallest fee, for the whole order. Kept for the same reason |
+| `payment_due_at` | timestamptz? | 2 hours after the last farmer has answered |
 
 - **Unique:** (`id`, `buyer_id`), so that a lot can prove who the buyer is.
 - **Indexes:** (`buyer_id`, `created_at`) for "my orders"; `request_id`.
@@ -640,6 +641,7 @@ One farmer's part of an order. It has its own price, state, handover and money.
 | `deposit_cents`, `fee_cents` | bigint | This lot's share, so that one lot can be refunded alone |
 | `pickup_at` | timestamptz | Planned pickup. The place is the listing's farm |
 | `respond_by` | timestamptz | 12 hours for the farmer to answer |
+| `accepted_at` | timestamptz? | Tells a lot whose payment came too late from one that no farmer accepted: both are `expired` |
 | `handover_code_hash` | bytea? | Hashed with a secret key |
 | `handover_attempts` | smallint | Limits guessing |
 | `quantity_collected` | integer? | Recorded at handover (rule F6) |
@@ -1162,7 +1164,7 @@ WHERE orders.reference = 'MV-7K3Q9';
 
 ## 11. Which phase creates what
 
-Built so far: everything in phases 0 to 2.
+Built so far: everything in phases 0 to 2, and from phase 3 `orders` and `lots`.
 
 | Phase | Tables |
 |---|---|
@@ -1559,6 +1561,38 @@ HAVING count(DISTINCT found.farmer_id) >= 5;
 
 You will probably get no rows, because your own database has too few farmers. Change the 5 to a 1 to see them.
 
+**30. A key of two columns can prove something.** A lot holds a buyer, and its order holds one too. What stops them from being different people? Not the application. Try it:
+
+```sql
+BEGIN;
+INSERT INTO orders (reference, buyer_id, fee_rate_bps, fee_minimum_cents, deposit_rate_bps)
+SELECT 'MV-TEST2', id, 300, 5000, 1000 FROM users ORDER BY id LIMIT 1;
+
+-- The order belongs to the first user, but this lot names the last one.
+INSERT INTO lots (order_id, buyer_id, listing_id, farmer_id, quantity, unit_grams,
+                  price_per_unit_cents, deposit_cents, fee_cents, pickup_at, respond_by)
+SELECT orders.id, (SELECT max(id::text)::uuid FROM users), gen_random_uuid(), gen_random_uuid(), 1, 90000,
+       400000, 40000, 12000, now(), now()
+FROM orders WHERE reference = 'MV-TEST2';
+ROLLBACK;
+```
+
+The error names `lots_order_id_buyer_id_fkey`. The foreign key is on the **pair** (`order_id`, `buyer_id`), so the pair must exist in `orders`. That is also why `orders` has a second unique key on (`id`, `buyer_id`), which looks useless at first: a foreign key can only point at something unique.
+
+Once the copies are proven true, a plain check on one row can use them: `CHECK (buyer_id <> farmer_id)`.
+
+**31. Two people want the last sacks.** Never read a number, decide in the application, and then write. Someone else can come in between. Do all of it in one statement:
+
+```sql
+UPDATE listings
+SET quantity_held = quantity_held + 6
+WHERE id = '...' AND quantity_held + quantity_booked + 6 <= quantity_bookable;
+```
+
+`UPDATE 1` means you got them, `UPDATE 0` means that they are gone. The first `UPDATE` locks the row. The second waits, and then **checks its `WHERE` again** on the new values. To see it, open `npm run db:psql` in two windows, start with `BEGIN;` in both, run it in both, and watch the second one wait until the first says `COMMIT;` or `ROLLBACK;`.
+
+A test does this with 50 farmers' answers for 10 sacks. Exactly 10 succeed.
+
 ### Check yourself
 
 1. Why is `wards.constituency_id` not unique, while `staff_authenticators.user_id` is?
@@ -1570,6 +1604,7 @@ You will probably get no rows, because your own database has too few farmers. Ch
 7. Could `listings` do without `farmer_id`, since the farm knows its owner?
 8. You add a column to `listings`. Can buyers see it in `searchable_listings`?
 9. "Only maize" and "only counties with more than 10 tonnes": which goes in `WHERE`, and which in `HAVING`?
+10. Why does `orders` have no column for its total?
 
 <details>
 <summary>Answers</summary>
@@ -1583,5 +1618,6 @@ You will probably get no rows, because your own database has too few farmers. Ch
 7. It could: the farmer can be found through the farm. It is kept because "my harvests" asks for it all the time, and because a booking will point to (`id`, `farmer_id`). It is safe to keep only because the two-column key makes it impossible for the copy to be wrong.
 8. No. A view gives only the columns it names, so a new private column stays private until someone adds it on purpose.
 9. "Only maize" is about one listing: `WHERE`. The tonnes are known only once a county is added up: `HAVING`.
+10. It can be worked out from the lots. If it were stored too, the two could disagree, and nobody would know which was right.
 
 </details>

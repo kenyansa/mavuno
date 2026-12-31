@@ -8,6 +8,12 @@ const inKenya = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Nairobi', d
 /** What day it is in Kenya, wherever the server or the phone is. */
 export const todayInKenya = (now = new Date()): string => inKenya.format(now);
 
+const DAY_AND_HOUR = { timeZone: 'Africa/Nairobi', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' } as const;
+
+/** A moment on the clock in Kenya, such as "12 Jan, 09:00". */
+export const clockInKenya = (moment: Date | string, language: 'sw' | 'en'): string =>
+  new Intl.DateTimeFormat(language === 'sw' ? 'sw-KE' : 'en-GB', DAY_AND_HOUR).format(new Date(moment));
+
 export function addDays(day: string, days: number): string {
   const date = new Date(`${day}T00:00:00Z`);
   date.setUTCDate(date.getUTCDate() + days);

@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 import { api, ApiFailure, meQuery } from '../api.ts';
 import { Failure, Field, FieldError, focusFirstError, inputStyle, Submit } from '../parts/form.tsx';
+import { useNextPage } from '../parts/next-page.ts';
 import { Page } from '../parts/page.tsx';
 import { PlaceFields } from '../parts/place-fields.tsx';
 import { foundByApi, foundHere, NO_PROBLEMS } from '../parts/problems.ts';
@@ -16,6 +17,7 @@ export function SignUp() {
   const { t } = useTranslation();
   const id = useId();
   const navigate = useNavigate();
+  const { next } = useNextPage();
   const queries = useQueryClient();
   const [wardId, setWardId] = useState<number | null>(null);
   const [problems, setProblems] = useState(NO_PROBLEMS);
@@ -23,7 +25,7 @@ export function SignUp() {
     mutationFn: (sent: { input: RegisterInput; form: HTMLFormElement }) => api.register(sent.input),
     onSuccess: async (me) => {
       queries.setQueryData(meQuery.queryKey, me);
-      await navigate('/account', { replace: true });
+      await navigate(next, { replace: true });
     },
     onError: (error, { form }) => {
       const emailTaken = error instanceof ApiFailure && error.code === 'email_taken';
