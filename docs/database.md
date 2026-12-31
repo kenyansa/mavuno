@@ -1,0 +1,1158 @@
+# Mavuno database design
+
+This is the design for version 1. Each build phase creates only the tables it needs, so most of these do not exist yet.
+
+1. [Keys, indexes and join tables](#1-keys-indexes-and-join-tables)
+2. [Overview](#2-overview)
+3. [Rules used everywhere](#3-rules-used-everywhere)
+4. [People and places](#4-people-and-places)
+5. [Catalogue and listings](#5-catalogue-and-listings)
+6. [Requests and orders](#6-requests-and-orders)
+7. [Money](#7-money)
+8. [Trust and disputes](#8-trust-and-disputes)
+9. [Operations](#9-operations)
+10. [One order, followed through the tables](#10-one-order-followed-through-the-tables)
+11. [Which phase creates what](#11-which-phase-creates-what)
+
+---
+
+## 1. Keys, indexes and join tables
+
+**Primary key (PK): "which row is this?"**
+A column whose value is never empty and never repeated. Two farmers may both be called Wanjiru, but each has a different `users.id`.
+
+**Foreign key (FK): "which row over there does this belong to?"**
+A column that holds another table's primary key. `wards.constituency_id` points to `constituencies.id`. The database refuses a ward whose constituency does not exist, and refuses to delete a constituency that still has wards.
+
+**Unique key (UK): "nobody else may have this value."**
+A rule on a column that is not the primary key. `users.phone` is unique, so one phone number cannot open two accounts. It can cover several columns together: `ratings` is unique on (`lot_id`, `rater_id`), so you may rate many lots, but each lot only once.
+
+**Secondary index: "find these rows quickly."**
+Like the index at the back of a book. Without one on `listings.farmer_id`, "show my harvests" reads every listing in the country. It costs some space and makes each write slightly slower, so we add one only for a search we really do.
+
+**Join table: "many of these go with many of those."**
+One agent covers several counties, and one county has several agents. Neither table can hold that in one column, so a third table, `agent_counties`, has one row for each agent-county pair. Its primary key is the pair.
+
+### Foreign key or secondary index?
+
+People sometimes call either one a "secondary key", but they do different jobs.
+
+| | Foreign key | Secondary index |
+|---|---|---|
+| Job | Keeps data **correct** | Makes searches **fast** |
+| If you remove it | Bad data can get in | Same answers, only slower |
+| Example | A lot must belong to a real order | Find all lots of one farmer |
+
+They often sit on the same column. PostgreSQL creates an index for every primary and unique key, but **not** for foreign keys, so we add those ourselves where they are needed.
+
+### Reading the diagrams
+
+| Line | Meaning | Example |
+|---|---|---|
+| `\|\|--o{` | One to many (or none yet) | One county, many constituencies |
+| `\|\|--\|{` | One to at least one | One order, one or more lots |
+| `\|\|--o\|` | One to one (or none yet) | One staff user, one authenticator |
+| `\|o--o{` | The "one" side is optional | A strike may come from a lot, or not |
+
+Many-to-many is drawn as two one-to-many lines that meet at a join table. Boxes without columns belong to another area.
+
+---
+
+## 2. Overview
+
+Only the main tables. An order is split into **lots**, one for each listing it buys from, so `lots` is the centre of the design. It is also a join table with its own data: one order takes from many listings, and one listing sells to many orders.
+
+```mermaid
+erDiagram
+    wards ||--o{ users : "home of"
+    wards ||--o{ farms : "contains"
+    users ||--o{ farms : "owns"
+    farms ||--o{ listings : "grows"
+    products ||--o{ listings : "listed as"
+    products ||--o{ requests : "wanted in"
+    users ||--o{ requests : "posts"
+    requests ||--o{ offers : "receives"
+    listings ||--o{ offers : "supplies"
+    users ||--o{ orders : "buys"
+    orders ||--|{ lots : "split into"
+    listings ||--o{ lots : "sold through"
+    orders ||--o{ payments : "paid by"
+    lots ||--o{ payouts : "releases"
+    payments ||--o{ refunds : "returned by"
+    lots ||--o{ ratings : "earns"
+    lots ||--o| disputes : "may have"
+```
+
+---
+
+## 3. Rules used everywhere
+
+These are not repeated under each table.
+
+- **IDs.** `uuid`, in time order, for anything a user creates, so that nobody can guess an order number or count our orders. Small whole numbers for places and products, which are public lists.
+- **Every table has `created_at timestamptz`.** Times are stored in UTC and shown in Kenyan time. Harvest dates are plain `date`.
+- **Money** is whole cents in a `bigint` column ending in `_cents`: KES 40,000 is `4000000`. M-Pesa moves whole shillings only, so fees and deposits are rounded to a whole shilling.
+- **Quantities** are whole units (`integer`): 40 crates, never 39.5.
+- **Statuses** are `text` with a `CHECK` that lists the allowed values. A status changes only with `UPDATE ... WHERE status = :expected`.
+- **"?" after a type** means the value may be empty (`NULL`).
+- **Two-column foreign keys** stop mismatches. A listing points to (`variety_id`, `product_id`) together, so a maize listing cannot have the variety "Ngowe", which is a mango. The table pointed to needs a unique key on the same pair.
+- **Nothing with money or history is deleted.** When a user asks to be deleted, their personal details are emptied and the row stays, so that past orders still add up.
+
+---
+
+## 4. People and places
+
+```mermaid
+erDiagram
+    counties ||--|{ constituencies : "has"
+    constituencies ||--|{ wards : "has"
+    wards ||--o{ users : "home of"
+    wards ||--o{ farms : "contains"
+    users ||--o{ farms : "owns"
+    users ||--|{ user_roles : "has"
+    users ||--o{ sessions : "signs in"
+    users ||--o| staff_authenticators : "secures"
+    users ||--o{ identity_checks : "proves ID"
+    users ||--o{ agent_counties : "assigned"
+    counties ||--o{ agent_counties : "covered by"
+
+    counties {
+        smallint id PK
+        text name UK
+    }
+    constituencies {
+        smallint id PK
+        smallint county_id FK
+        text name
+    }
+    wards {
+        smallint id PK
+        smallint constituency_id FK
+        text name
+        geography centre
+    }
+    users {
+        uuid id PK
+        text phone UK
+        smallint ward_id FK
+        uuid registered_by FK
+        text language
+        text status
+    }
+    user_roles {
+        uuid user_id PK, FK
+        text role PK
+    }
+    agent_counties {
+        uuid user_id PK, FK
+        smallint county_id PK, FK
+    }
+    sessions {
+        uuid id PK
+        uuid user_id FK
+        bytea token_hash UK
+    }
+    sign_in_codes {
+        uuid id PK
+        text phone
+        bytea code_hash
+    }
+    staff_authenticators {
+        uuid user_id PK, FK
+        bytea secret_encrypted
+    }
+    identity_checks {
+        uuid id PK
+        uuid user_id FK
+        bytea id_number_hash
+        uuid checked_by FK
+    }
+    farms {
+        uuid id PK
+        uuid owner_id FK
+        smallint ward_id FK
+        geography pin
+        uuid verified_by FK
+    }
+```
+
+`sign_in_codes` has no lines on purpose: the first code is sent before the user exists.
+
+### `counties`
+The 47 counties.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | smallint | **PK**, the official county code |
+| `name` | text | **UK** |
+
+### `constituencies`
+The 290 constituencies.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | smallint | **PK**, the official code |
+| `county_id` | smallint | **FK** → `counties` |
+| `name` | text | |
+
+- **Unique:** (`county_id`, `name`). This also serves as the index for "constituencies in this county".
+
+### `wards`
+The 1,450 wards.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | smallint | **PK**, the official code |
+| `constituency_id` | smallint | **FK** → `constituencies` |
+| `name` | text | Not unique alone: several wards in Kenya are called "Township" |
+| `centre` | geography(Point) | Used for distance when a farm has no pin |
+
+- **Unique:** (`constituency_id`, `name`), also the index for "wards in this constituency".
+- **Index:** `centre` (GiST, the kind for map searches), for "wards within 300 km".
+
+### `users`
+One row for each person: farmer, buyer or staff.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | uuid | **PK** |
+| `name` | text | |
+| `business_name` | text? | |
+| `phone` | text? | **UK**, as `+2547...`. Empty only for a deleted user |
+| `phone_verified_at` | timestamptz? | |
+| `email` | text? | **UK**, ignoring capital letters |
+| `ward_id` | smallint | **FK** → `wards`: home, or usual delivery place |
+| `language` | text | `sw` or `en` |
+| `notes` | text? | Up to 300 characters |
+| `trust_level` | text | `new`, `verified`, `trusted` |
+| `status` | text | `active`, `limited`, `suspended`, `banned`, `deleted` |
+| `status_until` | timestamptz? | When a limit or suspension ends |
+| `registered_by` | uuid? | **FK** → `users`: the agent, if one signed them up |
+| `payout_phone` | text? | Where payouts go, if different |
+| `payouts_paused_until` | timestamptz? | Set for 48 hours after a phone change |
+| `rules_version`, `rules_accepted_at` | text, timestamptz | Which rules they accepted, and when |
+
+- **Indexes:** `payout_phone`, to flag two accounts paid on one number. The ID, phone and email are already indexed by their keys.
+
+### `user_roles`
+What each person may do. One person can be both farmer and buyer.
+
+| Column | Type | Notes |
+|---|---|---|
+| `user_id` | uuid | **PK** part 1, **FK** → `users` |
+| `role` | text | **PK** part 2: `farmer`, `buyer`, `agent`, `support`, `admin` |
+
+- A trigger refuses to mix staff roles with `farmer` or `buyer` (rule S1).
+
+### `agent_counties` *(added)*
+Join table: which counties each agent covers.
+
+| Column | Type | Notes |
+|---|---|---|
+| `user_id` | uuid | **PK** part 1, **FK** → `users` |
+| `county_id` | smallint | **PK** part 2, **FK** → `counties` |
+
+- **Index:** `county_id`. The primary key finds an agent's counties; this finds a county's agents.
+
+### `sessions`
+Who is signed in, and on which device.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | uuid | **PK** |
+| `user_id` | uuid | **FK** → `users` |
+| `token_hash` | bytea | **UK**. Only a hash, so a stolen copy of the database signs nobody in |
+| `expires_at` | timestamptz | |
+| `revoked_at` | timestamptz? | Set on sign-out |
+
+- **Index:** `user_id`, for "sign out everywhere".
+
+### `sign_in_codes` *(added)*
+One-time codes sent by SMS. Old rows are deleted daily.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | uuid | **PK** |
+| `phone` | text | Not a foreign key: the user may not exist yet |
+| `code_hash` | bytea | Hashed with a secret key, because 6 digits are easy to guess |
+| `ip` | inet | For the limit per address |
+| `attempts` | smallint | At most 5 |
+| `expires_at` | timestamptz | 5 minutes |
+| `used_at` | timestamptz? | A code works once |
+
+- **Indexes:** (`phone`, `created_at`) and (`ip`, `created_at`), to count recent codes for the limits.
+
+### `staff_authenticators` *(added)*
+The authenticator app that staff also need. One-to-one with `users`, because its primary key is also the foreign key.
+
+| Column | Type | Notes |
+|---|---|---|
+| `user_id` | uuid | **PK**, **FK** → `users` |
+| `secret_encrypted` | bytea | |
+| `confirmed_at` | timestamptz? | |
+
+### `identity_checks` *(added)*
+National ID checks for the Verified badge. Kept away from `users`, so that ordinary code never loads an ID number.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | uuid | **PK** |
+| `user_id` | uuid | **FK** → `users` |
+| `id_number_encrypted` | bytea | |
+| `id_number_hash` | bytea | Lets us spot the same ID twice without reading it |
+| `status` | text | `pending`, `passed`, `failed` |
+| `checked_by` | uuid? | **FK** → `users` (staff) |
+| `checked_at` | timestamptz? | |
+
+- **Indexes:** `user_id`, and `id_number_hash` to find matches. The hash is not unique, because a match is flagged for a person to review, not refused.
+
+### `farms`
+Where produce grows and is collected.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | uuid | **PK** |
+| `owner_id` | uuid | **FK** → `users` |
+| `ward_id` | smallint | **FK** → `wards` |
+| `name` | text? | |
+| `pin` | geography(Point)? | **Private.** Never sent before a deposit |
+| `verified_by` | uuid? | **FK** → `users` (agent) |
+| `verified_at` | timestamptz? | |
+
+- **Unique:** (`id`, `owner_id`), so that a listing can prove the farm is the farmer's own.
+- **Indexes:** `owner_id` for "my farm"; `ward_id` for "farms to verify here".
+- A trigger refuses verification by the agent who registered the owner (rule S3).
+
+---
+
+## 5. Catalogue and listings
+
+```mermaid
+erDiagram
+    products ||--o{ varieties : "has"
+    products ||--|{ units : "sold in"
+    products ||--o{ product_interest : "wanted by"
+    users ||--o{ product_interest : "wants"
+    users ||--o{ product_suggestions : "suggests"
+    products |o--o{ product_suggestions : "became"
+    users ||--o{ listings : "sells"
+    farms ||--o{ listings : "grows"
+    products ||--o{ listings : "listed as"
+    varieties |o--o{ listings : "of kind"
+    units ||--o{ listings : "counted in"
+    listings ||--o{ listing_photos : "shows"
+
+    products {
+        integer id PK
+        text slug UK
+        text status
+        integer max_distance_km
+        jsonb questions
+    }
+    varieties {
+        integer id PK
+        integer product_id FK
+        text name_en
+    }
+    units {
+        integer id PK
+        integer product_id FK
+        text code
+        integer grams
+    }
+    product_interest {
+        uuid user_id PK, FK
+        integer product_id PK, FK
+    }
+    product_suggestions {
+        uuid id PK
+        uuid user_id FK
+        integer product_id FK
+        uuid decided_by FK
+        text status
+    }
+    listings {
+        uuid id PK
+        uuid farmer_id FK
+        uuid farm_id FK
+        integer product_id FK
+        integer variety_id FK
+        integer unit_id FK
+        integer quantity_bookable
+        integer quantity_held
+        integer quantity_booked
+        bigint price_per_unit_cents
+        text status
+    }
+    listing_photos {
+        uuid id PK
+        uuid listing_id FK
+        smallint position
+        bytea content_hash
+    }
+```
+
+### `products`
+What can be traded, or is "coming soon".
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | integer | **PK** |
+| `slug` | text | **UK**, such as `maize-dry` |
+| `name_en`, `name_sw` | text | |
+| `menu_group` | text? | Puts dry and green maize under one "Maize" item |
+| `status` | text | `active`, `coming_soon`, `hidden` |
+| `max_distance_km` | integer? | Empty means no limit |
+| `questions` | jsonb | What to ask when listing, such as ripeness |
+
+- **Indexes:** none. About 50 rows are read faster without one.
+
+### `varieties`
+Kinds of one product, such as Kent mangoes.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | integer | **PK** |
+| `product_id` | integer | **FK** → `products` |
+| `name_en`, `name_sw` | text | |
+| `needs_note` | boolean | True for "Other" |
+
+- **Unique:** (`product_id`, `name_en`); and (`id`, `product_id`) for two-column foreign keys.
+
+### `units`
+How one product is measured. Units belong to a product because their weight does: a crate of mangoes is not a crate of oranges.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | integer | **PK** |
+| `product_id` | integer | **FK** → `products` |
+| `code` | text | `kg`, `crate`, `sack_90kg` |
+| `name_en`, `name_sw` | text | |
+| `grams` | integer? | Empty when the farmer must estimate it |
+
+- **Unique:** (`product_id`, `code`); and (`id`, `product_id`) for two-column foreign keys.
+
+### `product_interest`
+Join table: who is waiting for which product.
+
+| Column | Type | Notes |
+|---|---|---|
+| `user_id` | uuid | **PK** part 1, **FK** → `users` |
+| `product_id` | integer | **PK** part 2, **FK** → `products` |
+
+- **Index:** `product_id`, to count interest and tell people when it opens.
+
+### `product_suggestions`
+New products that users ask for.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | uuid | **PK** |
+| `user_id` | uuid | **FK** → `users` |
+| `name` | text | As the user wrote it |
+| `notes` | text? | |
+| `status` | text | `pending`, `approved`, `merged`, `declined` |
+| `product_id` | integer? | **FK** → `products`: what it became or joined |
+| `decided_by` | uuid? | **FK** → `users` (admin) |
+| `decision_reason` | text? | Required when declined |
+
+- **Indexes:** `user_id`; `created_at` for rows still `pending`, the admin's queue.
+
+### `listings`
+One harvest that a farmer offers.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | uuid | **PK** |
+| `farmer_id` | uuid | **FK** → `users` |
+| `farm_id` | uuid | **FK** (`farm_id`, `farmer_id`) → `farms` |
+| `product_id` | integer | **FK** → `products` |
+| `variety_id` | integer? | **FK** (`variety_id`, `product_id`) → `varieties` |
+| `variety_note` | text? | Required for "Other" |
+| `unit_id` | integer | **FK** (`unit_id`, `product_id`) → `units` |
+| `unit_grams` | integer | Weight of one unit, given by the farmer or copied from `units` |
+| `price_per_unit_cents` | bigint | More than 0 |
+| `quantity_estimated` | integer | What the farmer expects |
+| `quantity_bookable` | integer | 80% of the estimate, until the harvest is confirmed |
+| `quantity_held` | integer | Accepted, deposit not paid yet |
+| `quantity_booked` | integer | Deposit paid. Collected produce stays counted here |
+| `harvest_from`, `harvest_to` | date | In order |
+| `last_pickup_date` | date | On or after `harvest_from` |
+| `harvest_confirmed_at` | timestamptz? | |
+| `answers` | jsonb | Answers to the product's questions |
+| `notes` | text? | Up to 300 characters |
+| `declared_at` | timestamptz? | When the farmer declared it is theirs and safe |
+| `status` | text | `draft`, `active`, `closed`, `expired`, `withdrawn`, `suspended` |
+| `hidden_at` | timestamptz? | Out of search, but its bookings go on |
+
+- **Never oversell:** `CHECK (quantity_held + quantity_booked <= quantity_bookable)`. Even if the code has a bug, the database refuses.
+- **Unique:** (`id`, `farmer_id`), so that a lot can prove who the seller is.
+- **Indexes:**
+  - (`product_id`, `harvest_from`) for `active` rows only: the main search. Old listings stay out, so it stays small.
+  - `farmer_id` for "my harvests"; `farm_id` for the foreign key.
+
+### `listing_photos`
+Up to 5 photos for each listing.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | uuid | **PK** |
+| `listing_id` | uuid | **FK** → `listings` |
+| `position` | smallint | 1 to 5 |
+| `storage_key` | text | **UK**: where the file is |
+| `content_hash` | bytea | Finds copied photos |
+
+- **Unique:** (`listing_id`, `position`). With the 1 to 5 check, a sixth photo is impossible.
+- **Index:** `content_hash`, to flag copies (rule F8).
+
+---
+
+## 6. Requests and orders
+
+```mermaid
+erDiagram
+    users ||--o{ requests : "posts"
+    products ||--o{ requests : "wanted in"
+    wards ||--o{ requests : "deliver to"
+    requests ||--o{ offers : "receives"
+    listings ||--o{ offers : "supplies"
+    users ||--o{ orders : "buys"
+    requests |o--o{ orders : "leads to"
+    orders ||--|{ lots : "split into"
+    listings ||--o{ lots : "sold through"
+    offers |o--o| lots : "becomes"
+
+    requests {
+        uuid id PK
+        uuid buyer_id FK
+        integer product_id FK
+        integer variety_id FK
+        integer unit_id FK
+        smallint ward_id FK
+        integer quantity
+        text status
+    }
+    offers {
+        uuid id PK
+        uuid request_id FK
+        uuid listing_id FK
+        uuid farmer_id FK
+        integer quantity
+        text status
+    }
+    orders {
+        uuid id PK
+        text reference UK
+        uuid buyer_id FK
+        uuid request_id FK
+        timestamptz payment_due_at
+    }
+    lots {
+        uuid id PK
+        uuid order_id FK
+        uuid listing_id FK
+        uuid farmer_id FK
+        uuid buyer_id FK
+        uuid offer_id FK, UK
+        integer quantity
+        bigint deposit_cents
+        bigint fee_cents
+        text status
+    }
+```
+
+### `requests`
+What a buyer needs.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | uuid | **PK** |
+| `buyer_id` | uuid | **FK** → `users` |
+| `product_id` | integer | **FK** → `products` |
+| `variety_id` | integer? | **FK** (`variety_id`, `product_id`) → `varieties` |
+| `unit_id` | integer | **FK** (`unit_id`, `product_id`) → `units` |
+| `quantity` | integer | More than 0 |
+| `ward_id` | smallint | **FK** → `wards`: the delivery place |
+| `needed_from`, `needed_by` | date | |
+| `max_price_per_unit_cents` | bigint? | |
+| `notes` | text? | |
+| `status` | text | `open`, `fulfilled`, `expired`, `withdrawn` |
+
+- **Indexes:** (`product_id`, `needed_by`) for `open` rows, for matching and expiry; (`buyer_id`, `status`) for "my requests" and the limit of 5.
+
+### `offers`
+A farmer's answer to a request. Each offer comes from a listing. If the farmer has none, making the offer creates one, so that `listings` is the only place that counts stock.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | uuid | **PK** |
+| `request_id` | uuid | **FK** → `requests` |
+| `listing_id` | uuid | **FK** (`listing_id`, `farmer_id`) → `listings` |
+| `farmer_id` | uuid | **FK** → `users` |
+| `quantity` | integer | In the listing's unit |
+| `price_per_unit_cents` | bigint | |
+| `status` | text | `pending`, `accepted`, `declined`, `withdrawn`, `expired` |
+
+- **Unique:** (`request_id`, `listing_id`) for `pending` rows: one live offer at a time.
+- **Indexes:** `request_id`, to show a request's offers; `farmer_id`; `listing_id`.
+
+### `orders`
+One purchase by one buyer.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | uuid | **PK** |
+| `reference` | text | **UK**, short enough to read on a phone, such as `MV-7K3Q9` |
+| `buyer_id` | uuid | **FK** → `users` |
+| `request_id` | uuid? | **FK** → `requests`, if it began as one |
+| `fee_rate_bps`, `deposit_rate_bps` | integer | Rates on that day: 300 = 3%. Later changes do not touch old orders |
+| `payment_due_at` | timestamptz? | 2 hours after the buyer may pay |
+
+- **Unique:** (`id`, `buyer_id`), so that a lot can prove who the buyer is.
+- **Indexes:** (`buyer_id`, `created_at`) for "my orders"; `request_id`.
+- **No total and no status here.** Both are worked out from the lots, so they can never disagree with them.
+
+### `lots`
+One farmer's part of an order. It has its own price, state, handover and money.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | uuid | **PK** |
+| `order_id` | uuid | **FK** (`order_id`, `buyer_id`) → `orders` |
+| `listing_id` | uuid | **FK** (`listing_id`, `farmer_id`) → `listings` |
+| `buyer_id`, `farmer_id` | uuid | **FK** → `users`, through the two keys above |
+| `offer_id` | uuid? | **FK** → `offers`, **UK**: an offer becomes one lot at most |
+| `quantity` | integer | |
+| `unit_grams` | integer | Copied; gives the weight for transport later |
+| `price_per_unit_cents` | bigint | Copied: fixed at booking (rule F4) |
+| `deposit_cents`, `fee_cents` | bigint | This lot's share, so that one lot can be refunded alone |
+| `pickup_at` | timestamptz | Planned pickup. The place is the listing's farm |
+| `respond_by` | timestamptz | 12 hours for the farmer to answer |
+| `handover_code_hash` | bytea? | Hashed with a secret key |
+| `handover_attempts` | smallint | Limits guessing |
+| `quantity_collected` | integer? | Recorded at handover (rule F6) |
+| `status` | text | `offered`, `accepted`, `booked`, `completed`, `declined`, `expired`, `cancelled`, `cancelled_by_buyer`, `cancelled_by_farmer`, `disputed`, `refunded`, `split` |
+| `ended_at` | timestamptz? | Contacts disappear 30 days later |
+
+- **Not from yourself:** `CHECK (buyer_id <> farmer_id)`. A check sees only its own row, which is why both IDs are copied here. The two-column foreign keys keep the copies true.
+- **Unique:** (`order_id`, `listing_id`), also the index for "lots in this order".
+- **Indexes:** (`farmer_id`, `status`) for "bookings to answer"; (`buyer_id`, `status`) for the buyer's limits; `listing_id`; `respond_by` for `offered` rows and `pickup_at` for `booked` rows, for the timer jobs.
+
+---
+
+## 7. Money
+
+```mermaid
+erDiagram
+    orders ||--o{ payments : "paid by"
+    payments ||--o{ refunds : "returned by"
+    lots |o--o{ refunds : "for"
+    lots ||--o{ payouts : "releases"
+    users ||--o{ payouts : "receives"
+    ledger_entries ||--|{ ledger_lines : "made of"
+    payments |o--o{ ledger_entries : "recorded in"
+    payouts |o--o{ ledger_entries : "recorded in"
+    refunds |o--o{ ledger_entries : "recorded in"
+    ledger_entries |o--o{ ledger_entries : "corrects"
+    lots |o--o{ ledger_lines : "about"
+
+    payments {
+        uuid id PK
+        uuid order_id FK
+        text our_reference UK
+        text provider_reference UK
+        text mpesa_receipt UK
+        bigint amount_cents
+        text status
+    }
+    payouts {
+        uuid id PK
+        uuid lot_id FK
+        uuid farmer_id FK
+        text our_reference UK
+        text mpesa_receipt UK
+        bigint amount_cents
+        text status
+    }
+    refunds {
+        uuid id PK
+        uuid payment_id FK
+        uuid lot_id FK
+        uuid requested_by FK
+        uuid approved_by FK
+        text our_reference UK
+        text mpesa_receipt UK
+        bigint amount_cents
+        text status
+    }
+    ledger_entries {
+        bigint id PK
+        text event_key UK
+        uuid payment_id FK
+        uuid payout_id FK
+        uuid refund_id FK
+        bigint corrects_entry_id FK
+    }
+    ledger_lines {
+        bigint entry_id PK, FK
+        smallint line_no PK
+        uuid lot_id FK
+        text account
+        bigint amount_cents
+    }
+```
+
+`payments`, `payouts` and `refunds` track what we asked M-Pesa to do. The ledger records what really moved. The balance paid at the farm goes straight to the farmer, so it is not in either.
+
+### `payments`
+Money from a buyer: deposit and booking fee together.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | uuid | **PK** |
+| `order_id` | uuid | **FK** → `orders` |
+| `our_reference` | text | **UK**, made before we call M-Pesa |
+| `provider_reference` | text? | **UK**, M-Pesa's ID for the request |
+| `mpesa_receipt` | text? | **UK**. A repeated callback cannot be counted twice |
+| `phone` | text | The number that pays |
+| `amount_cents` | bigint | More than 0, whole shillings |
+| `status` | text | `created`, `pending`, `succeeded`, `failed`. A timeout stays `pending` |
+| `checked_at` | timestamptz? | Last status query |
+
+- **Unique:** `order_id` for `created` and `pending` rows: only one payment prompt at a time.
+- **Indexes:** `order_id`; `checked_at` for `pending` rows, for the job that asks M-Pesa again.
+- An order may have two `succeeded` rows if a late payment arrives. The extra one is refunded.
+
+### `payouts`
+Deposits released to farmers.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | uuid | **PK** |
+| `lot_id` | uuid | **FK** (`lot_id`, `farmer_id`) → `lots` |
+| `farmer_id` | uuid | **FK** → `users` |
+| `phone` | text | Copied, so we know where it went |
+| `amount_cents` | bigint | More than 0, whole shillings |
+| `our_reference`, `provider_reference`, `mpesa_receipt` | text | Each **UK**, as in `payments` |
+| `status` | text | `queued`, `pending`, `succeeded`, `failed` |
+| `not_before` | timestamptz? | Pause after a phone change |
+
+- **Unique:** `lot_id` for rows that are not `failed`: a lot is never paid out twice. `lots` gains a unique key on (`id`, `farmer_id`) for the foreign key.
+- **Indexes:** (`farmer_id`, `created_at`) for "earnings"; `status` for `queued` and `pending` rows, for the job.
+
+### `refunds`
+Money back to a buyer.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | uuid | **PK** |
+| `payment_id` | uuid | **FK** → `payments` |
+| `lot_id` | uuid? | **FK** → `lots`; empty when a whole late payment goes back |
+| `reason` | text | `farmer_cancelled`, `buyer_cancelled`, `smaller_harvest`, `dispute`, `late_payment` |
+| `amount_cents` | bigint | More than 0, whole shillings |
+| `requested_by`, `approved_by` | uuid? | **FK** → `users`. Empty when the system does it by rule |
+| `our_reference`, `provider_reference`, `mpesa_receipt` | text | Each **UK**, as in `payments` |
+| `status` | text | `waiting_for_approval`, `queued`, `pending`, `succeeded`, `failed` |
+
+- **Two people:** `CHECK (approved_by <> requested_by)`. The KES 10,000 line is a setting, so the code decides when approval is needed (rule S4).
+- **Indexes:** `payment_id`; `lot_id`; `status` for unfinished rows.
+
+### `ledger_entries`
+One event that moved money. Rows can only be added.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint | **PK**, counts up |
+| `event_key` | text | **UK**, such as `payment:<id>:succeeded`. The same event cannot be recorded twice |
+| `description` | text | |
+| `payment_id`, `payout_id`, `refund_id` | uuid? | **FK** → their tables; at most one is filled |
+| `corrects_entry_id` | bigint? | **FK** → `ledger_entries`: this entry fixes that one |
+
+- **Indexes:** each of the four foreign keys, only where filled.
+
+### `ledger_lines`
+The two or more sides of an entry. Plus is money into an account, minus is money out, and each entry adds up to zero.
+
+| Column | Type | Notes |
+|---|---|---|
+| `entry_id` | bigint | **PK** part 1, **FK** → `ledger_entries` |
+| `line_no` | smallint | **PK** part 2 |
+| `account` | text | `mpesa`, `deposits_held`, `owed_to_farmers`, `owed_to_buyers`, `fee_income`, `mpesa_charges` |
+| `amount_cents` | bigint | Not 0 |
+| `lot_id` | uuid? | **FK** → `lots` |
+
+- **Must balance:** a trigger adds up the lines when the transaction ends, and cancels everything if the sum is not 0.
+- **Append-only:** the application's database user may read and add ledger rows, but not change or delete them.
+- **Indexes:** (`account`, `entry_id`) for balances; `lot_id` for "all money for this lot".
+
+---
+
+## 8. Trust and disputes
+
+```mermaid
+erDiagram
+    lots ||--o{ ratings : "earns"
+    users ||--o{ ratings : "gives"
+    users ||--o{ strikes : "receives"
+    lots |o--o{ strikes : "caused by"
+    users ||--o{ flags : "raised on"
+    users ||--o{ reports : "sends"
+    lots |o--o{ reports : "about"
+    listings |o--o{ reports : "about"
+    lots ||--o| disputes : "may have"
+    disputes ||--o{ dispute_evidence : "supported by"
+    disputes |o--o{ appeals : "appealed in"
+    strikes |o--o{ appeals : "appealed in"
+
+    ratings {
+        uuid id PK
+        uuid lot_id FK
+        uuid rater_id FK
+        uuid rated_id FK
+        smallint score
+    }
+    strikes {
+        uuid id PK
+        uuid user_id FK
+        uuid lot_id FK
+        uuid given_by FK
+        text severity
+        timestamptz expires_at
+    }
+    flags {
+        uuid id PK
+        uuid user_id FK
+        uuid other_user_id FK
+        uuid reviewed_by FK
+        text kind
+    }
+    reports {
+        uuid id PK
+        uuid reporter_id FK
+        uuid reported_user_id FK
+        uuid lot_id FK
+        uuid listing_id FK
+        uuid handled_by FK
+    }
+    disputes {
+        uuid id PK
+        uuid lot_id FK, UK
+        uuid opened_by FK
+        uuid decided_by FK
+        text status
+    }
+    dispute_evidence {
+        uuid id PK
+        uuid dispute_id FK
+        uuid submitted_by FK
+    }
+    appeals {
+        uuid id PK
+        uuid dispute_id FK
+        uuid strike_id FK
+        uuid appellant_id FK
+        uuid decided_by FK
+    }
+```
+
+### `ratings`
+What each side says about the other after a lot ends.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | uuid | **PK** |
+| `lot_id` | uuid | **FK** → `lots` |
+| `rater_id`, `rated_id` | uuid | **FK** → `users`; must be different people |
+| `score` | smallint | 1 to 5 |
+| `comment` | text? | |
+
+- **Unique:** (`lot_id`, `rater_id`): one rating per person per lot.
+- **Index:** `rated_id`, for a profile's average.
+
+### `strikes`
+A breach that a person confirmed.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | uuid | **PK** |
+| `user_id` | uuid | **FK** → `users` |
+| `severity` | text | `minor`, `serious`, `severe` |
+| `rule` | text | Such as `F4` |
+| `reason` | text | Shown to the user |
+| `lot_id` | uuid? | **FK** → `lots` |
+| `given_by` | uuid | **FK** → `users` (staff) |
+| `expires_at` | timestamptz | 6 months later |
+| `removed_at` | timestamptz? | Set if an appeal succeeds |
+
+- **Index:** (`user_id`, `expires_at`), to count strikes that still apply.
+
+### `flags`
+Something the **system** noticed, for a person to look at.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | uuid | **PK** |
+| `kind` | text | `same_id`, `same_payout_phone`, `repeat_pair`, `copied_photo`, ... |
+| `user_id` | uuid | **FK** → `users` |
+| `other_user_id` | uuid? | **FK** → `users`, when it is about a pair |
+| `details` | jsonb | No phone or ID numbers |
+| `status` | text | `open`, `dismissed`, `acted_on` |
+| `reviewed_by` | uuid? | **FK** → `users` (staff) |
+
+- **Indexes:** `created_at` for `open` rows, the review queue; `user_id`.
+
+### `reports`
+Something a **user** complained about.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | uuid | **PK** |
+| `reporter_id`, `reported_user_id` | uuid | **FK** → `users` |
+| `lot_id` | uuid? | **FK** → `lots` |
+| `listing_id` | uuid? | **FK** → `listings` |
+| `kind` | text | `abuse`, `unsafe_food`, `contact_sharing`, `false_listing`, `other` |
+| `text` | text | |
+| `status` | text | `open`, `dismissed`, `acted_on` |
+| `handled_by` | uuid? | **FK** → `users` (staff) |
+
+- **Indexes:** `created_at` for `open` rows; `reported_user_id`.
+
+### `disputes`
+A problem with one lot. Its money is frozen until this is decided.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | uuid | **PK** |
+| `lot_id` | uuid | **FK** → `lots`, **UK**: one dispute per lot |
+| `opened_by` | uuid? | **FK** → `users`; empty when opened because nobody answered |
+| `reason` | text | |
+| `answer` | text? | From the other side |
+| `answer_due_at` | timestamptz | 24 hours |
+| `status` | text | `waiting_for_answer`, `waiting_for_decision`, `decided` |
+| `decision` | text? | `completed`, `refunded`, `split` |
+| `decision_reason` | text? | Required with a decision |
+| `farmer_share_cents` | bigint? | For a split; the rest of the deposit goes back |
+| `decided_by` | uuid? | **FK** → `users` (support), never the one who opened it |
+| `decided_at` | timestamptz? | |
+
+- **Index:** (`status`, `created_at`) for rows not yet `decided`: support's queue.
+
+### `dispute_evidence`
+Photos and statements from either side.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | uuid | **PK** |
+| `dispute_id` | uuid | **FK** → `disputes` |
+| `submitted_by` | uuid | **FK** → `users` |
+| `text` | text? | At least one of text or photo |
+| `storage_key` | text? | **UK**: where the photo is |
+
+- **Index:** `dispute_id`.
+
+### `appeals`
+A request for a different person to look again, at a dispute or a strike.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | uuid | **PK** |
+| `dispute_id` | uuid? | **FK** → `disputes` |
+| `strike_id` | uuid? | **FK** → `strikes`; exactly one of the two is filled |
+| `appellant_id` | uuid | **FK** → `users` |
+| `reason` | text | |
+| `status` | text | `open`, `upheld`, `rejected` |
+| `decided_by` | uuid? | **FK** → `users` (staff) |
+
+- **Unique:** (`dispute_id`, `appellant_id`) and (`strike_id`, `appellant_id`): one appeal each.
+- A trigger refuses the person who made the first decision.
+- **Index:** `created_at` for `open` rows.
+
+---
+
+## 9. Operations
+
+```mermaid
+erDiagram
+    users |o--o{ messages_out : "is sent"
+    users |o--o{ ussd_sessions : "dials"
+    users |o--o{ audit_log : "acts in"
+    users |o--o{ settings : "last changed"
+
+    messages_out {
+        uuid id PK
+        uuid user_id FK
+        text event_key UK
+        text template
+        text status
+    }
+    ussd_sessions {
+        uuid id PK
+        text provider_session_id UK
+        uuid user_id FK
+        text step
+    }
+    audit_log {
+        bigint id PK
+        uuid actor_id FK
+        text action
+        text entity_type
+        text entity_id
+    }
+    settings {
+        text key PK
+        jsonb value
+        uuid updated_by FK
+    }
+```
+
+### `messages_out`
+Every SMS we mean to send. It is written in the same transaction as the change that caused it, so a booking can never be saved without its SMS, or the other way round.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | uuid | **PK** |
+| `user_id` | uuid? | **FK** → `users`; empty for a first sign-in code |
+| `phone` | text? | Emptied after 30 days |
+| `event_key` | text | **UK**: the same event does not send two messages |
+| `template`, `language` | text | Such as `sign_in_code`, `sw` |
+| `params` | jsonb | Ordinary values. Never codes |
+| `secret_params_encrypted` | bytea? | Codes. Emptied once the message is sent |
+| `status` | text | `queued`, `sending`, `sent`, `failed` |
+| `provider_reference` | text? | **UK** |
+| `attempts` | smallint | |
+
+- **Indexes:** `created_at` for `queued` rows, for the worker; `user_id`.
+
+### `ussd_sessions`
+Where a farmer is in the USSD menu, so they can continue after the line drops.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | uuid | **PK** |
+| `provider_session_id` | text | **UK** |
+| `phone` | text | |
+| `user_id` | uuid? | **FK** → `users` |
+| `step` | text | |
+| `answers` | jsonb | What they typed so far |
+| `expires_at` | timestamptz | |
+
+- **Index:** (`phone`, `created_at`), to find the unfinished session.
+
+### `audit_log`
+Who changed what, and when. Rows can only be added.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint | **PK**, counts up |
+| `actor_id` | uuid? | **FK** → `users`; empty for the system |
+| `action` | text | `lot.status_changed`, `user.contact_viewed` |
+| `entity_type`, `entity_id` | text | **Not** a foreign key, because it can point to a row in any table |
+| `from_status`, `to_status` | text? | |
+| `reason` | text? | Required when staff open personal details (rule S5) |
+| `details` | jsonb | No phones, codes, ID numbers or pins |
+
+- **Indexes:** (`entity_type`, `entity_id`, `id`) for the history of one thing; (`actor_id`, `id`) for what one person did.
+
+### `settings` *(added)*
+Fees, distances and limits that an admin can change without a release.
+
+| Column | Type | Notes |
+|---|---|---|
+| `key` | text | **PK**, such as `booking_fee_bps` |
+| `value` | jsonb | Checked by the application |
+| `updated_by` | uuid? | **FK** → `users` |
+| `updated_at` | timestamptz | |
+
+---
+
+## 10. One order, followed through the tables
+
+All made up. IDs are shortened, and money is in cents, as stored. Otieno in Nairobi wants 10 crates of mangoes. No single farmer has enough, so the system combines two.
+
+**1. The people** (`users`)
+
+| id | name | ward_id → `wards` |
+|---|---|---|
+| u1 | Otieno (buyer) | a ward in Nairobi |
+| u2 | Wanjiru (farmer) | a ward in Makueni |
+| u3 | Mutua (farmer) | a ward in Makueni |
+
+**2. The harvests** (`listings`). Wanjiru expects 8 crates and has not confirmed yet, so only 80%, rounded down to 6, can be booked. Mutua has confirmed.
+
+| id | farmer_id | product_id | price_per_unit_cents | estimated | bookable | held | booked |
+|---|---|---|---|---|---|---|---|
+| L1 | u2 | mangoes | 120000 | 8 | 6 | 0 | 0 |
+| L2 | u3 | mangoes | 125000 | 5 | 5 | 0 | 0 |
+
+**3. Otieno orders.** One row in `orders`, two in `lots`. Each lot points **up** to the order and **across** to a listing.
+
+| orders.id | reference | buyer_id | fee_rate_bps | deposit_rate_bps |
+|---|---|---|---|---|
+| O1 | MV-7K3Q9 | u1 | 300 | 1000 |
+
+| lots.id | order_id | listing_id | farmer_id | buyer_id | quantity | deposit_cents | fee_cents | status |
+|---|---|---|---|---|---|---|---|---|
+| T1 | O1 | L1 | u2 | u1 | 6 | 72000 | 21600 | offered |
+| T2 | O1 | L2 | u3 | u1 | 4 | 50000 | 15000 | offered |
+
+T1 is 6 × KES 1,200 = KES 7,200, so its deposit is KES 720 and its fee KES 216.
+
+**4. Both farmers accept.** Each lot becomes `accepted`, and `listings.quantity_held` becomes 6 on L1 and 4 on L2. If another buyer now asks for one more crate from L1, 7 is more than 6, and the database refuses.
+
+**5. Otieno pays** KES 1,586: both deposits (1,220) and both fees (366).
+
+| payments.id | order_id | our_reference | mpesa_receipt | amount_cents | status |
+|---|---|---|---|---|---|
+| P1 | O1 | MVP-0001 | TEST123ABC | 158600 | succeeded |
+
+The ledger gets one entry with three lines that add up to zero:
+
+| entry_id | account | amount_cents |
+|---|---|---|
+| 1 | mpesa | +158600 |
+| 1 | deposits_held | -122000 |
+| 1 | fee_income | -36600 |
+
+If M-Pesa sends the same callback again, the unique `event_key` stops a second entry. Both lots become `booked`, and the 6 and 4 move from `quantity_held` to `quantity_booked`. In the same transaction, `messages_out` gets the SMS messages with contacts and codes.
+
+**6. Otieno collects from Wanjiru.** He pays her the KES 6,480 balance directly and gives her the code. She enters it, and T1 becomes `completed`. A `payouts` row is queued for her deposit:
+
+| payouts.id | lot_id | farmer_id | amount_cents | status |
+|---|---|---|---|---|
+| Y1 | T1 | u2 | 72000 | succeeded |
+
+| entry_id | account | amount_cents | Meaning |
+|---|---|---|---|
+| 2 | deposits_held | +72000 | No longer held... |
+| 2 | owed_to_farmers | -72000 | ...now owed to Wanjiru |
+| 3 | owed_to_farmers | +72000 | Debt cleared... |
+| 3 | mpesa | -72000 | ...because the money was sent |
+
+**7. They rate each other** (`ratings`): (T1, rater u1, rated u2, 5) and (T1, rater u2, rated u1, 5). Mutua's lot goes the same way on its own. If it went wrong, only T2 would be disputed, and Wanjiru would still be paid.
+
+**Asking questions by following keys.** "Which wards did order MV-7K3Q9 come from?" walks along the foreign keys:
+
+```sql
+SELECT wards.name, lots.quantity
+FROM orders
+JOIN lots     ON lots.order_id = orders.id
+JOIN listings ON listings.id = lots.listing_id
+JOIN farms    ON farms.id = listings.farm_id
+JOIN wards    ON wards.id = farms.ward_id
+WHERE orders.reference = 'MV-7K3Q9';
+```
+
+---
+
+## 11. Which phase creates what
+
+| Phase | Tables |
+|---|---|
+| 0 Base | `counties`, `constituencies`, `wards`, `users`, `user_roles`, `sessions`, `sign_in_codes`, `messages_out`, `audit_log`, `settings` |
+| 1 Catalogue and listings | `products`, `varieties`, `units`, `product_suggestions`, `product_interest`, `farms`, `listings`, `listing_photos`, `staff_authenticators` |
+| 2 Search and matching | None. It adds indexes where measurements show a need |
+| 3 Orders and payments | `orders`, `lots`, `payments`, `payouts`, `refunds`, `ledger_entries`, `ledger_lines` |
+| 4 Requests, SMS and USSD | `requests`, `offers`, `ussd_sessions` |
+| 5 Trust | `ratings`, `strikes`, `flags`, `reports`, `disputes`, `dispute_evidence`, `appeals`, `identity_checks`, `agent_counties` |
+
+A column that points to a table from a later phase, such as `lots.offer_id`, is added in that later phase.
