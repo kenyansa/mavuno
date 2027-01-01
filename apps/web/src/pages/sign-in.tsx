@@ -2,9 +2,9 @@ import { codeSchema, phoneSchema } from '@mavuno/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type SubmitEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Navigate, useNavigate } from 'react-router';
+import { Link, Navigate, useNavigate } from 'react-router';
 import { renderSVG } from 'uqr';
-import { api, meQuery } from '../api.ts';
+import { api, demoQuery, meQuery } from '../api.ts';
 import { Failure, Field, focusFirstError, inputStyle, Submit, TextButton, typedIn } from '../parts/form.tsx';
 import { useNextPage } from '../parts/next-page.ts';
 import { Page } from '../parts/page.tsx';
@@ -35,6 +35,7 @@ export function SignIn() {
 
 function PhoneStep({ phone, onSent }: { phone: string; onSent: (phone: string) => void }) {
   const { t } = useTranslation();
+  const { data: demo } = useQuery(demoQuery);
   const [invalid, setInvalid] = useState(false);
   const send = useMutation({
     mutationFn: (number: string) => api.sendCode(number, currentLanguage()),
@@ -52,7 +53,14 @@ function PhoneStep({ phone, onSent }: { phone: string; onSent: (phone: string) =
 
   return (
     <Page title={t('signIn.title')}>
-      <p>{t('signIn.intro')}</p>
+      {demo?.isOn ? (
+        <p className="mb-4 rounded-md border-2 border-maize bg-white px-4 py-3">
+          {t('story.noSms')}{' '}
+          <Link to="/demo" className="font-semibold text-leaf underline underline-offset-4">{t('story.home')}</Link>
+        </p>
+      ) : (
+        <p>{t('signIn.intro')}</p>
+      )}
       <form onSubmit={submit} noValidate>
         <Field label={t('signIn.phone')} hint={t('signIn.phoneHint')} error={invalid ? t('fields.phone') : undefined}>
           {(props) => (

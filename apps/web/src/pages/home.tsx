@@ -2,11 +2,14 @@ import { useQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import { meQuery } from '../api.ts';
+import { demoQuery, meQuery } from '../api.ts';
+
+const outlined = 'inline-flex min-h-12 items-center rounded-md border-2 border-white px-6 py-3 font-semibold hover:bg-leaf-dark';
 
 export function Home() {
   const { t } = useTranslation();
   const { data: me } = useQuery(meQuery);
+  const { data: demo } = useQuery(demoQuery);
   useEffect(() => {
     document.title = 'Mavuno';
   }, []);
@@ -19,15 +22,20 @@ export function Home() {
           <h1 className="max-w-2xl text-4xl leading-tight font-bold tracking-tight text-balance sm:text-6xl">{t('home.title')}</h1>
           <p className="mt-5 max-w-xl text-xl">{t('home.lead')}</p>
           <p className="mt-8 flex flex-wrap gap-4">
+            {demo?.isOn && (
+              <Link to="/demo" className="inline-flex min-h-12 items-center rounded-md bg-maize px-6 py-3 font-semibold text-ink hover:bg-white">
+                {t('story.home')}
+              </Link>
+            )}
             <Link
               to="/search"
-              className="inline-flex min-h-12 items-center rounded-md bg-maize px-6 py-3 font-semibold text-ink hover:bg-white"
+              className={demo?.isOn ? outlined : 'inline-flex min-h-12 items-center rounded-md bg-maize px-6 py-3 font-semibold text-ink hover:bg-white'}
             >
               {t('search.title')}
             </Link>
             <Link
               to={me ? '/account' : '/sign-in'}
-              className="inline-flex min-h-12 items-center rounded-md border-2 border-white px-6 py-3 font-semibold hover:bg-leaf-dark"
+              className={outlined}
             >
               {me ? t('nav.account') : t('home.start')}
             </Link>
@@ -51,7 +59,6 @@ export function Home() {
             {t('map.homeLink')}
           </Link>
         </p>
-        <p className="mt-4">{t('home.building')}</p>
       </section>
     </>
   );

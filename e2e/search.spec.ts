@@ -65,8 +65,9 @@ test('a buyer who needs 100 sacks gets a group of farmers', async ({ page }) => 
   const beans = { product: 'beans', variety: 'Rosecoco', unit: 'sack_90kg', quantity: 50, priceCents: 900_000, grams: 90_000 } as const;
   const day = (days: number) => addDays(todayInKenya(), days);
   const { rows } = await inDatabase(async (database) => {
-    // The other size of screen runs this too, in the same database. Each looks for days of its own.
-    const from = test.info().project.name === 'phone' ? 30 : 60;
+    // The other size of screen runs this too, in the same database. Each looks for days of its own, and
+    // later ones than those of the sample harvests.
+    const from = test.info().project.name === 'phone' ? 90 : 120;
     await clearDay(database, 'beans', day(from));
     for (const wardId of [WARDS.tulimani, WARDS.mbooni, WARDS.kithungo]) {
       await addHarvest(database, { ...beans, wardId, from, lastPickup: from + 10 });

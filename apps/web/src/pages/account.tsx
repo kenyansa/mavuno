@@ -1,13 +1,14 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link, Navigate } from 'react-router';
-import { api, meQuery } from '../api.ts';
+import { api, demoQuery, meQuery } from '../api.ts';
 import { Failure, TextButton } from '../parts/form.tsx';
 import { Page } from '../parts/page.tsx';
 
 export function Account() {
   const { t } = useTranslation();
   const { data: me, isPending, error } = useQuery(meQuery);
+  const { data: demo } = useQuery(demoQuery);
   const signOut = useMutation({
     mutationFn: api.signOut,
     // A fresh start, so that nothing of this person stays in memory for the next one on a shared phone.
@@ -29,8 +30,8 @@ export function Account() {
   const forStaff = [
     ...(decides ? [
           { to: '/admin/disputes', text: t('dispute.list') },
-          { to: '/admin/conduct', text: t('conduct.list') },
-          { to: '/admin/identity', text: t('identity.list') },
+          // Support in the demo may see the disputes of its own story, and nothing else.
+          ...(demo?.story?.current === 'support' ? [] : [{ to: '/admin/conduct', text: t('conduct.list') }, { to: '/admin/identity', text: t('identity.list') }]),
         ] : []),
     ...(me.roles.includes('agent') ? [{ to: '/agent/register', text: t('agent.register') }, { to: '/agent/farms', text: t('agent.farms') }] : []),
   ];

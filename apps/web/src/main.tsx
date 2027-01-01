@@ -15,6 +15,7 @@ import { AdminProduct } from './pages/admin/product.tsx';
 import { AdminProducts } from './pages/admin/products.tsx';
 import { Suggestions } from './pages/admin/suggestions.tsx';
 import { FarmsToVerify } from './pages/agent/farms.tsx';
+import { Story } from './pages/story.tsx';
 import { RegisterFarmer } from './pages/agent/register.tsx';
 import { Badge } from './pages/badge.tsx';
 import { Listing } from './pages/buyer/listing.tsx';
@@ -102,6 +103,7 @@ createRoot(root).render(
             <Route path="search" element={<SearchForm />} />
             <Route path="search/results" element={<Results />} />
             <Route path="listings/:id" element={<Listing />} />
+            <Route path="demo" element={<Story />} />
             <Route path="rules" element={<Rules />} />
             <Route path="*" element={<NotFound />} />
           </Route>

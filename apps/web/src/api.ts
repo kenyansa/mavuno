@@ -1,4 +1,6 @@
 import {
+  demoSchema,
+  demoStorySchema,
   adminProductSchema,
   agentSchema,
   apiErrorSchema,
@@ -39,6 +41,7 @@ import {
   type AddVariety,
   type ConfirmHarvest,
   type DecideAppeal,
+  type DemoPart,
   type DecideDispute,
   type Decision,
   type EditProduct,
@@ -110,6 +113,8 @@ const sendPhoto = (url: string, photo: Blob) =>
   });
 
 export const api = {
+  startDemo: (language: Language) => call(demoStorySchema, 'POST', '/demo/start', { language }),
+  be: (part: DemoPart) => call(z.null(), 'POST', '/demo/be', { part }),
   sendCode: (phone: string, language: Language) => call(z.null(), 'POST', '/auth/codes', { phone, language }),
   signIn: (phone: string, code: string) => call(signInResultSchema, 'POST', '/auth/sign-in', { phone, code }),
   authenticator: (code: string) => call(meSchema, 'POST', '/auth/authenticator', { code }),
@@ -172,6 +177,9 @@ export const api = {
   signOut: () => call(z.null(), 'POST', '/auth/sign-out'),
   saveLanguage: (language: Language) => call(z.null(), 'PUT', '/me/language', { language }),
 };
+
+/** Whether this is the demo, and how far this visitor's story has come. */
+export const demoQuery = queryOptions({ queryKey: ['demo'], queryFn: () => call(demoSchema, 'GET', '/demo') });
 
 /** Who is signed in, or null. */
 export const meQuery = queryOptions({
