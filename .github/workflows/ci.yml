@@ -66,3 +66,21 @@ jobs:
           timeout 20 sh -c 'until npm run --silent docker:sms | grep "nambari yako ni"; do sleep 1; done'
       - run: docker compose --env-file .env -f infra/compose.yaml logs
         if: failure()
+
+  # The single container that Render builds, with as little memory as it gives.
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose -f infra/render/check.yaml up --build --wait
+      - run: curl --fail --silent http://localhost:8091/demo | grep '<title>Mavuno</title>'
+      - run: >-
+          curl --fail --silent -H 'Origin: http://localhost:8091' -H 'Content-Type: application/json'
+          -d '{"language":"sw"}' http://localhost:8091/api/demo/start | grep '"harvestId"'
+      # Again, on a database that is there already.
+      - run: docker compose -f infra/render/check.yaml restart app
+      - run: >-
+          timeout 60 sh -c 'until curl --fail --silent http://localhost:8091/api/health; do sleep 1; done'
+      - run: docker compose -f infra/render/check.yaml logs
+        if: failure()
