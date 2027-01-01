@@ -23,6 +23,7 @@ x-api: &api
     PORT: 4200
     # Caddy, on Docker's private network. Nothing else can reach the API.
     TRUST_PROXY: uniquelocal
+    DEMO: ${DEMO:-off}
     FAKE_SMS_FILE: /data/sms.jsonl
     FAKE_MPESA_FILE: /data/mpesa.jsonl
     PHOTO_FOLDER: /photos

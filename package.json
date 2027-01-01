@@ -30,6 +30,7 @@
     "lint": "eslint . --cache --cache-location node_modules/.cache/eslint/",
     "test": "vitest run",
     "test:e2e": "playwright test",
+    "video": "node e2e/record-video.ts",
     "build": "npm run build -w @mavuno/web"
   },
   "devDependencies": {

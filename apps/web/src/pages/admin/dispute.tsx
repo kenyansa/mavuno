@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams } from 'react-router';
-import { api, ApiFailure, disputesQuery, staffDisputeQuery } from '../../api.ts';
+import { api, ApiFailure, demoQuery, disputesQuery, staffDisputeQuery } from '../../api.ts';
 import { DecisionPart, DisputedLotFacts, DisputeStory } from '../../parts/dispute-story.tsx';
 import { Failure, Field, FieldError, focusFirstError, inputStyle, Submit, TextButton, typedIn } from '../../parts/form.tsx';
 import { Page } from '../../parts/page.tsx';
@@ -41,10 +41,13 @@ function Details({ found: { lot, dispute, may, proposed } }: { found: StaffDispu
 function PersonLinks({ lotId }: { lotId: string }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const { data: demo } = useQuery(demoQuery);
   const open = useMutation({
     mutationFn: (side: Side) => api.personOfLot(lotId, side),
     onSuccess: ({ id }) => void navigate(`/admin/people/${id}?lot=${lotId}`),
   });
+  // Support in the demo may see the disputes of its own story, and nothing else.
+  if (demo?.story?.current === 'support') return null;
   return (
     <div className="mt-6 flex flex-wrap gap-x-6">
       {SIDES.map((side) => <TextButton key={side} onClick={() => open.mutate(side)}>{t(`conduct.see.${side}`)}</TextButton>)}
