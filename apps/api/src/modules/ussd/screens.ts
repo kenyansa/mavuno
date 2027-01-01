@@ -30,6 +30,9 @@ export interface Answers {
   requestId?: string;
   listingId?: string;
   farmId?: string;
+  /** A keyed hash of an ID number, never the number. */
+  idMark?: string;
+  idDiffered?: boolean;
   /** The step to go on with, for someone who dialled again. */
   resume?: string;
 }
