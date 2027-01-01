@@ -1,5 +1,6 @@
 export * from './accounts.ts';
 export * from './catalogue.ts';
+export * from './conduct.ts';
 export * from './contacts.ts';
 export * from './dates.ts';
 export * from './disputes.ts';

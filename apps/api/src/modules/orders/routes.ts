@@ -28,6 +28,9 @@ import { attention, myBookings, myEarnings, myOrder, myOrders, orderTerms } from
 
 const buyer = { access: ['buyer'] } as const;
 const farmer = { access: ['farmer'] } as const;
+/** What was agreed before a suspension still has to be finished. */
+const buyerAlways = { ...buyer, whileSuspended: true } as const;
+const farmerAlways = { ...farmer, whileSuspended: true } as const;
 const admin = { access: ['admin'] } as const;
 const params = z.object({ id: z.uuid() });
 const lotParams = params.extend({ lotId: z.uuid() });
@@ -42,15 +45,15 @@ export const orderRoutes: FastifyPluginAsyncZod<{ db: Db; keys: Keys }> = async 
 
   app.get('/order-terms', { config: buyer, schema: { response: { 200: orderTermsSchema } } }, () => orderTerms(db));
 
-  app.get('/me/orders', { config: buyer, schema: { response: { 200: z.array(orderSchema) } } }, (request) =>
+  app.get('/me/orders', { config: buyerAlways, schema: { response: { 200: z.array(orderSchema) } } }, (request) =>
     myOrders(db, keys, signedIn(request.user).id),
   );
 
-  app.get('/me/orders/:id', { config: buyer, schema: { params, response: { 200: orderSchema } } }, (request) =>
+  app.get('/me/orders/:id', { config: buyerAlways, schema: { params, response: { 200: orderSchema } } }, (request) =>
     myOrder(db, keys, signedIn(request.user).id, request.params.id),
   );
 
-  app.post('/me/orders/:id/cancel', { config: buyer, schema: { params, response: done } }, async (request, reply) => {
+  app.post('/me/orders/:id/cancel', { config: buyerAlways, schema: { params, response: done } }, async (request, reply) => {
     await cancelOrder(db, keys, signedIn(request.user).id, request.params.id);
     return reply.status(204).send(null);
   });
@@ -62,7 +65,7 @@ export const orderRoutes: FastifyPluginAsyncZod<{ db: Db; keys: Keys }> = async 
 
   app.post(
     '/me/orders/:id/lots/:lotId/cancel',
-    { config: buyer, schema: { params: lotParams, body: buyerCancelSchema, response: done } },
+    { config: buyerAlways, schema: { params: lotParams, body: buyerCancelSchema, response: done } },
     async (request, reply) => {
       const { id, lotId } = request.params;
       await cancelBooked(db, keys, signedIn(request.user).id, id, lotId, request.body.refund);
@@ -72,7 +75,7 @@ export const orderRoutes: FastifyPluginAsyncZod<{ db: Db; keys: Keys }> = async 
 
   app.post(
     '/me/orders/:id/lots/:lotId/pickup',
-    { config: buyer, schema: { params: lotParams, body: pickupSchema, response: done } },
+    { config: buyerAlways, schema: { params: lotParams, body: pickupSchema, response: done } },
     async (request, reply) => {
       const { id, lotId } = request.params;
       await changePickup(db, keys, signedIn(request.user).id, id, lotId, request.body);
@@ -80,7 +83,7 @@ export const orderRoutes: FastifyPluginAsyncZod<{ db: Db; keys: Keys }> = async 
     },
   );
 
-  app.get('/me/bookings', { config: farmer, schema: { response: { 200: z.array(bookingSchema) } } }, (request) =>
+  app.get('/me/bookings', { config: farmerAlways, schema: { response: { 200: z.array(bookingSchema) } } }, (request) =>
     myBookings(db, signedIn(request.user).id),
   );
 
@@ -95,7 +98,7 @@ export const orderRoutes: FastifyPluginAsyncZod<{ db: Db; keys: Keys }> = async 
 
   app.post(
     '/me/bookings/:id/handover',
-    { config: farmer, schema: { params, body: handoverSchema, response: done } },
+    { config: farmerAlways, schema: { params, body: handoverSchema, response: done } },
     async (request, reply) => {
       await handOver(db, keys, signedIn(request.user).id, request.params.id, request.body);
       return reply.status(204).send(null);
@@ -104,7 +107,7 @@ export const orderRoutes: FastifyPluginAsyncZod<{ db: Db; keys: Keys }> = async 
 
   app.post(
     '/me/bookings/:id/reduce',
-    { config: farmer, schema: { params, body: reduceLotSchema, response: done } },
+    { config: farmerAlways, schema: { params, body: reduceLotSchema, response: done } },
     async (request, reply) => {
       await reduceLot(db, keys, signedIn(request.user).id, request.params.id, request.body.quantity);
       return reply.status(204).send(null);
@@ -113,14 +116,14 @@ export const orderRoutes: FastifyPluginAsyncZod<{ db: Db; keys: Keys }> = async 
 
   app.post(
     '/me/bookings/:id/cancel',
-    { config: farmer, schema: { params, body: farmerCancelSchema, response: done } },
+    { config: farmerAlways, schema: { params, body: farmerCancelSchema, response: done } },
     async (request, reply) => {
       await cancelByFarmer(db, keys, signedIn(request.user).id, request.params.id, request.body.reason);
       return reply.status(204).send(null);
     },
   );
 
-  app.get('/me/earnings', { config: farmer, schema: { response: { 200: z.array(payoutSchema) } } }, (request) =>
+  app.get('/me/earnings', { config: farmerAlways, schema: { response: { 200: z.array(payoutSchema) } } }, (request) =>
     myEarnings(db, signedIn(request.user).id),
   );
 

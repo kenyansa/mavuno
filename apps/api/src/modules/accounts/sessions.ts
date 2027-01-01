@@ -26,15 +26,22 @@ export async function startSession(tx: Db, userId: string, kind: 'trader' | 'sta
 /** Whether an account may be used now. A suspension ends by itself at its time. */
 export const mayUseAccount = sql`(users.status IN ('active', 'limited') OR (users.status = 'suspended' AND users.status_until <= now()))`;
 
+/** A trader who is suspended or banned can still see why, appeal, and finish what was begun. */
+export const maySignIn = sql`(${mayUseAccount} OR (users.status <> 'deleted'
+  AND NOT EXISTS (SELECT FROM user_roles WHERE user_id = users.id AND role IN ('agent', 'support', 'admin'))))`;
+/** How an account stands now. A limit that is over has ended, also before the timer has tidied it up. */
+const standingNow = sql`CASE WHEN users.status_until <= now() THEN 'active' ELSE users.status END`;
+
+/** Who someone is, also while they are suspended: each route says whether it is open to them then. Staff who are suspended are nobody. */
 export async function findSession(db: Db, token: string): Promise<SignedInUser | null> {
   const { rows } = await db.execute<SignedInUser & Record<string, unknown>>(sql`
     SELECT sessions.id AS "sessionId", users.id, users.name, users.business_name AS "businessName",
-           users.language, users.ward_id AS "wardId",
+           users.language, users.ward_id AS "wardId", ${standingNow} AS standing,
            ARRAY(SELECT role FROM user_roles WHERE user_id = users.id ORDER BY role) AS roles
     FROM sessions JOIN users ON users.id = sessions.user_id
     WHERE sessions.token_hash = ${sha256(token)}
       AND sessions.revoked_at IS NULL AND sessions.expires_at > now()
-      AND ${mayUseAccount}`);
+      AND ${maySignIn}`);
   return rows[0] ?? null;
 }
 

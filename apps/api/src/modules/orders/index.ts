@@ -3,7 +3,8 @@ export { askAboutPickups, freezeLot, lotInDispute, lotsInWords, settleLot, silen
 export { warnOfLateHarvests } from './late.ts';
 export { handOver } from './handover.ts';
 export { myBookings, referencesOf } from './read.ts';
-export { endedLot, promisedPickups } from './lots.ts';
+export { lotOf, promisedPickups, sidesOf } from './lots.ts';
 export { moneyEvents } from './money.ts';
 export { orderOffered } from './place.ts';
 export { orderRoutes } from './routes.ts';
+export { oftenCancel, repeatedPairs } from './watch.ts';

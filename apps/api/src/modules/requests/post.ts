@@ -3,7 +3,7 @@ import { and, eq, inArray, lt, sql } from 'drizzle-orm';
 import type { Keys } from '../../lib/crypto.ts';
 import type { Db } from '../../lib/db.ts';
 import { Refusal } from '../../lib/errors.ts';
-import { tell } from '../accounts/index.ts';
+import { mayBegin, tell } from '../accounts/index.ts';
 import { readSettings } from '../admin/index.ts';
 import { audit } from '../audit/index.ts';
 import { findProduct } from '../catalogue/index.ts';
@@ -13,6 +13,7 @@ import { offers, requests, type OfferRow, type RequestRow } from './tables.ts';
 
 /** Says what a buyer needs, and tells the farmers who have it. */
 export async function postRequest(db: Db, keys: Keys, buyerId: string, input: SaveRequest): Promise<string> {
+  await mayBegin(db, buyerId);
   const product = await findProduct(db, input.productId);
   if (product?.status !== 'active') throw new Refusal(400, 'invalid_input', ['productId']);
   if (input.varietyId !== null && !product.varieties.some((one) => one.id === input.varietyId)) {

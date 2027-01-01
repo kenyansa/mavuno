@@ -50,7 +50,7 @@ export async function freezeLot(tx: Db, actorId: string | null, lotId: string) {
   const { order, lot } = await lockLot(tx, lotId);
   if (lot.status !== 'booked') throw new Refusal(409, 'lot_changed');
   await moveLot(tx, lot, { actorId, to: 'disputed', change: { disputedAt: sql`now()` } });
-  return { buyerId: lot.buyerId, farmerId: lot.farmerId, sold: await soldIn(tx, order, lot) };
+  return { buyerId: lot.buyerId, farmerId: lot.farmerId, listingId: lot.listingId, sold: await soldIn(tx, order, lot) };
 }
 
 interface Settlement {

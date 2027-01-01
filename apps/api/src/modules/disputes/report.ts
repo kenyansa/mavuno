@@ -8,6 +8,7 @@ import { readSettings } from '../admin/index.ts';
 import { audit } from '../audit/index.ts';
 import { preparePicture, type PhotoStore } from '../listings/index.ts';
 import { freezeLot, lotInDispute } from '../orders/index.ts';
+import { addReport } from '../trust/index.ts';
 import { lockDispute, moveDispute } from './change.ts';
 import { appeals, disputePhotos, disputes, type DisputeRow } from './tables.ts';
 
@@ -47,9 +48,12 @@ export async function openForSilence(db: Db, keys: Keys, lotId: string): Promise
 
 type Opening = Pick<typeof disputes.$inferInsert, 'openedBy' | 'kind' | 'reason' | 'status' | 'answerDueAt' | 'decisionDueAt'>;
 async function open(tx: Db, keys: Keys, actorId: string | null, lotId: string, values: Opening): Promise<void> {
-  const { sold, ...sides } = await freezeLot(tx, actorId, lotId);
+  const { sold, listingId, ...sides } = await freezeLot(tx, actorId, lotId);
   const [added] = await tx.insert(disputes).values({ ...values, ...sides, lotId }).returning({ id: disputes.id });
   await audit(tx, { actorId, action: 'dispute.opened', entityType: 'dispute', entityId: added?.id ?? '', toStatus: values.status });
+  if (values.kind === 'unsafe') {
+    await addReport(tx, keys, { reporterId: sides.buyerId, reportedId: sides.farmerId, lotId, listingId, kind: 'unsafe_food', text: values.reason ?? '' });
+  }
   const answerBy = values.answerDueAt?.toISOString() ?? null;
   for (const userId of [sides.buyerId, sides.farmerId]) {
     if (userId !== actorId) await tell(tx, keys, userId, 'problem_reported', `${lotId}:${userId}`, { ...sold, answerBy }, null);

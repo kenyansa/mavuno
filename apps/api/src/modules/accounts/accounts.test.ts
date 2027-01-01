@@ -2,7 +2,7 @@ import { Writable } from 'node:stream';
 import { sql } from 'drizzle-orm';
 import { pino } from 'pino';
 import { describe, expect, test } from 'vitest';
-import { Browser, newPhone, person, receiveSms, testApp, testKeys } from '../../../test/app.ts';
+import { Browser, newPhone, person, receiveSms, signedInStaff, testApp, testKeys } from '../../../test/app.ts';
 import { testDatabase } from '../../../test/database.ts';
 import { decrypt } from '../../lib/crypto.ts';
 import { stepAt, totpCode } from '../../lib/totp.ts';
@@ -168,14 +168,25 @@ describe('signing in', () => {
     ['suspended', '-1 hour', 200],
     ['banned', null, 403],
     ['limited', null, 200],
-  ])('%s until %s gives %i', async (status, until, expected) => {
+  ])('%s until %s: signs in to see why, and everything else gives %i', async (status, until, expected) => {
     const phone = newPhone();
     const user = browser('10.0.0.3');
     await user.signUp(phone);
     await owner.query(`UPDATE users SET status = $2, status_until = now() + $3::interval WHERE phone = $1`, [phone, status, until]);
+    const again = browser('10.0.0.3');
+    expect((await again.signIn(phone)).status).toBe(200);
     // Sessions that are already open follow the same rule.
-    expect((await user.call('GET', '/me')).status).toBe(expected === 200 ? 200 : 401);
-    expect((await browser('10.0.0.3').signIn(phone)).status).toBe(expected);
+    for (const one of [user, again]) {
+      expect((await one.call('GET', '/me')).body).toMatchObject({ standing: until === '-1 hour' ? 'active' : status });
+      expect((await one.call('GET', '/me/farms')).status).toBe(expected);
+    }
+  });
+
+  test('staff who are suspended cannot sign in at all', async () => {
+    const staff = await signedInStaff(app, db, 'support');
+    const phone = (await owner.query<{ phone: string }>(`UPDATE users SET status = 'suspended' WHERE id IN (SELECT user_id FROM user_roles WHERE role = 'support') RETURNING phone`)).rows[0]?.phone ?? '';
+    expect((await staff.call('GET', '/me')).status).toBe(401);
+    expect((await browser('10.0.0.4').signIn(phone)).status).toBe(403);
   });
 });
 

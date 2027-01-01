@@ -13,7 +13,7 @@ import { catalogueRoutes } from './modules/catalogue/index.ts';
 import { diskPhotoStore, listingRoutes } from './modules/listings/index.ts';
 import { matchingRoutes } from './modules/matching/index.ts';
 import { disputeRoutes } from './modules/disputes/index.ts';
-import { endedLot, orderRoutes, promisedPickups, referencesOf } from './modules/orders/index.ts';
+import { lotOf, orderRoutes, promisedPickups, referencesOf, sidesOf } from './modules/orders/index.ts';
 import { paymentRoutes } from './modules/payments/index.ts';
 import { requestRoutes } from './modules/requests/index.ts';
 import { trustRoutes } from './modules/trust/index.ts';
@@ -58,7 +58,7 @@ export async function buildApp({ db, config, logger }: Services): Promise<Fastif
   await app.register(paymentRoutes, { db, keys, prefix: '/api' });
   await app.register(orderRoutes, { db, keys, prefix: '/api' });
   await app.register(disputeRoutes, { db, keys, photos, prefix: '/api' });
-  await app.register(trustRoutes, { db, lots: { endedLot, referencesOf }, prefix: '/api' });
+  await app.register(trustRoutes, { db, keys, lots: { lotOf, referencesOf, sidesOf }, prefix: '/api' });
   await app.register(requestRoutes, { db, keys, prefix: '/api' });
   await app.register(ussdRoutes, { db, keys, prefix: '/api' });
   await app.register(matchingRoutes, { db, photos, prefix: '/api' });

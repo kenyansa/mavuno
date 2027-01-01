@@ -1,3 +1,4 @@
+import { CONSEQUENCES, FLAG_KINDS, HANDLED, REPORT_KINDS, RULES, SEVERITIES } from '@mavuno/shared';
 import { sql } from 'drizzle-orm';
 import { doublePrecision, integer, pgTable, pgView, smallint, text, uuid } from 'drizzle-orm/pg-core';
 import { time } from '../../lib/columns.ts';
@@ -30,3 +31,58 @@ export const userRecords = pgView('user_records', {
   ratings: integer().notNull(),
   average: doublePrecision(),
 }).existing();
+
+export const strikes = pgTable('strikes', {
+  id: uuid().primaryKey().default(sql`uuidv7()`),
+  userId: uuid('user_id').notNull(),
+  severity: text({ enum: SEVERITIES }).notNull(),
+  rule: text({ enum: RULES }).notNull(),
+  reason: text().notNull(),
+  lotId: uuid('lot_id'),
+  givenBy: uuid('given_by').notNull(),
+  consequence: text({ enum: CONSEQUENCES }).notNull(),
+  until: time('until'),
+  reviewedBy: uuid('reviewed_by'),
+  expiresAt: time('expires_at').notNull(),
+  removedAt: time('removed_at'),
+  createdAt: time('created_at').notNull().default(sql`now()`),
+});
+export type StrikeRow = typeof strikes.$inferSelect;
+
+export const strikeAppeals = pgTable('strike_appeals', {
+  strikeId: uuid('strike_id').primaryKey(),
+  givenBy: uuid('given_by').notNull(),
+  reason: text().notNull(),
+  outcome: text({ enum: ['upheld', 'removed'] }),
+  answer: text(),
+  decidedBy: uuid('decided_by'),
+  decidedAt: time('decided_at'),
+  createdAt: time('created_at').notNull().default(sql`now()`),
+});
+export type AppealRow = typeof strikeAppeals.$inferSelect;
+
+export const flags = pgTable('flags', {
+  id: uuid().primaryKey().default(sql`uuidv7()`),
+  kind: text({ enum: FLAG_KINDS }).notNull(),
+  userId: uuid('user_id').notNull(),
+  otherUserId: uuid('other_user_id'),
+  times: integer().notNull(),
+  status: text({ enum: ['open', ...HANDLED] }).notNull().default('open'),
+  handledBy: uuid('handled_by'),
+  createdAt: time('created_at').notNull().default(sql`now()`),
+});
+export type FlagRow = typeof flags.$inferSelect;
+
+export const reports = pgTable('reports', {
+  id: uuid().primaryKey().default(sql`uuidv7()`),
+  reporterId: uuid('reporter_id').notNull(),
+  reportedId: uuid('reported_id').notNull(),
+  lotId: uuid('lot_id'),
+  listingId: uuid('listing_id'),
+  kind: text({ enum: REPORT_KINDS }).notNull(),
+  text: text().notNull(),
+  status: text({ enum: ['open', ...HANDLED] }).notNull().default('open'),
+  handledBy: uuid('handled_by'),
+  createdAt: time('created_at').notNull().default(sql`now()`),
+});
+export type ReportRow = typeof reports.$inferSelect;

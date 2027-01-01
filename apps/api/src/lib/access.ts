@@ -19,6 +19,8 @@ declare module 'fastify' {
     access?: Access;
     /** On a public route: also find out who is asking, if they are signed in. */
     noticesUser?: boolean;
+    /** Also open to someone who is suspended or banned: to finish a booking, to see why, and to appeal. */
+    whileSuspended?: boolean;
   }
 }
 

@@ -8,10 +8,11 @@ import { connect } from './lib/db.ts';
 import { describeError } from './lib/log.ts';
 import { cleanUpSignIn } from './modules/accounts/index.ts';
 import { expireListings, remindFarmers } from './modules/listings/index.ts';
-import { expireHolds, expireOffers, moneyEvents, warnOfLateHarvests } from './modules/orders/index.ts';
+import { expireHolds, expireOffers, moneyEvents, oftenCancel, repeatedPairs, warnOfLateHarvests } from './modules/orders/index.ts';
 import { choosePaymentProvider, compareWithMpesa, moveMoney } from './modules/payments/index.ts';
 import { advanceDisputes } from './modules/disputes/index.ts';
-import { expireRequests } from './modules/requests/index.ts';
+import { expireRequests, neverAccept } from './modules/requests/index.ts';
+import { endLimits, raiseFlags } from './modules/trust/index.ts';
 import { cleanUpUssd } from './modules/ussd/index.ts';
 import { africasTalkingMessages, cleanUpMessages, deliverMessages, fakeMessageProvider } from './modules/notifications/index.ts';
 
@@ -43,7 +44,15 @@ await boss.schedule('expire-listings', '5 * * * *', null, { tz: 'Africa/Nairobi'
 await boss.work('expire-listings', async () => {
   const expired = await expireListings(db);
   const requests = await expireRequests(db, keys);
-  if (expired || requests) logger.info({ expired, requests }, 'Listings and requests expired');
+  const freed = await endLimits(db);
+  if (expired || requests || freed) logger.info({ expired, requests, freed }, 'Listings, requests and limits ended');
+});
+
+await boss.createQueue('raise-flags');
+await boss.schedule('raise-flags', '0 4 * * *', null, { tz: 'Africa/Nairobi' });
+await boss.work('raise-flags', async () => {
+  const raised = await raiseFlags(db, { repeatedPairs, oftenCancel, neverAccept });
+  if (raised) logger.info({ raised }, 'Flags for support to look at');
 });
 
 // Every hour of the day, so that a morning without power is made up for, and nobody is woken at night.

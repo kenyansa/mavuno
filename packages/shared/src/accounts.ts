@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { optionalPublicText, publicText } from './contacts.ts';
 import { phoneSchema } from './phone.ts';
 import { wardIdSchema, wardPlaceSchema } from './places.ts';
-import { ROLES, TRADER_ROLES } from './roles.ts';
+import { ROLES, STANDINGS, TRADER_ROLES } from './roles.ts';
 
 export const LANGUAGES = ['sw', 'en'] as const;
 export const languageSchema = z.enum(LANGUAGES);
@@ -45,6 +45,7 @@ export const meSchema = z.object({
   businessName: z.string().nullable(),
   language: languageSchema,
   roles: z.array(z.enum(ROLES)),
+  standing: z.enum(STANDINGS),
   place: wardPlaceSchema,
 });
 export type Me = z.infer<typeof meSchema>;
