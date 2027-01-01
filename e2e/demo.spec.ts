@@ -59,6 +59,8 @@ test('a visitor follows the whole story, without a phone', async ({ page }) => {
 
   await goOnAs(page, 'Amina');
   await expect(page.getByText(/^I was at a funeral/)).toBeVisible();
+  // Nothing that would only be refused.
+  await expect(page.getByRole('button', { name: /conduct/ })).toHaveCount(0);
   await page.getByLabel('The buyer: all of it, and the booking fee').check();
   await page.getByLabel('Why?').fill('The farmer was not there on the day.');
   await page.getByRole('button', { name: 'Save the decision' }).click();
