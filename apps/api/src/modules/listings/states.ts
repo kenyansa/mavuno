@@ -2,6 +2,7 @@ import { todayInKenya, type ConfirmHarvest, type SaveListing } from '@mavuno/sha
 import { and, eq, lt, sql } from 'drizzle-orm';
 import type { Db } from '../../lib/db.ts';
 import { Refusal } from '../../lib/errors.ts';
+import { mayBegin } from '../accounts/index.ts';
 import { audit } from '../audit/index.ts';
 import { findProduct } from '../catalogue/index.ts';
 import { lockListing } from './lock.ts';
@@ -24,6 +25,7 @@ async function move(tx: Db, actorId: string, id: string, from: Status, to: Statu
 /** The farmer has declared that the produce is theirs to sell, and safe (rules F1 and F7). */
 export async function publishListing(db: Db, farmerId: string, id: string): Promise<void> {
   await db.transaction(async (tx) => {
+    await mayBegin(tx, farmerId);
     const listing = await lockListing(tx, farmerId, id);
     if (listing.status !== 'draft') throw new Refusal(409, 'listing_not_open');
     // A draft may be old: the product may have closed since, or the dates may be over.

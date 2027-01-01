@@ -3,7 +3,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 import type { Keys } from '../../lib/crypto.ts';
 import type { Db } from '../../lib/db.ts';
 import { brokenConstraint, Refusal } from '../../lib/errors.ts';
-import { sharesPhone, tell } from '../accounts/index.ts';
+import { mayBegin, sharesPhone, tell } from '../accounts/index.ts';
 import { audit } from '../audit/index.ts';
 import { describeListings, myListing } from '../listings/index.ts';
 import { listingPage } from '../matching/index.ts';
@@ -16,6 +16,7 @@ import { nearFarmers, offers, requests } from './tables.ts';
 export async function makeOffer(db: Db, keys: Keys, farmerId: string, requestId: string, input: MakeOffer): Promise<string> {
   return db
     .transaction(async (tx) => {
+      await mayBegin(tx, farmerId);
       // Shared: many farmers may offer at once, but none while the buyer is closing the request.
       const [request] = await tx.select().from(requests).where(eq(requests.id, requestId)).for('share');
       if (!request || request.buyerId === farmerId) throw new Refusal(404, 'not_found');

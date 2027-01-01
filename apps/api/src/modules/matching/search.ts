@@ -67,7 +67,7 @@ async function rank(db: Db, search: Search, asked: Need, userId: string | null, 
   // Fractions are fine here: they only decide the order, and nobody pays them.
   const { rows } = await db.execute<Ranked>(sql`
     WITH found AS (
-      SELECT id, farmer_id, ward_id, unit_grams, quantity_free, trust_level, kept, broken,
+      SELECT id, farmer_id, ward_id, unit_grams, quantity_free, trust_level, kept, broken, strikes,
              ST_Distance(ward_centre, ${here}) AS metres,
              price_per_unit_cents::float8 / unit_grams AS price,
              ${need === null ? sql`1::float8` : sql`${amount} / ${need}::float8`} AS share
@@ -93,6 +93,8 @@ async function rank(db: Db, search: Search, asked: Need, userId: string | null, 
            + ${weights.match_weight_reliability}::int
              -- Half for the badge, half for the record. Without a record it is in the middle, and one booking moves it only a little.
              * (CASE trust_level WHEN 'trusted' THEN 1 WHEN 'verified' THEN 0.5 ELSE 0 END + (kept + 1.0) / (kept + broken + 2)) / 2
+             -- Each strike that still counts halves it, then thirds it.
+             / (1 + strikes)
            + ${weights.match_weight_quantity}::int * least(1, share) DESC,
            -- The older listing first, so that the order stays the same from one search to the next.
            id

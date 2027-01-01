@@ -33,6 +33,7 @@ function Details({ listing }: { listing: MyListing }) {
   return (
     <Page title={name(listing.names.product)}>
       <p className="font-semibold">{t(`harvest.status.${listing.status}`)}</p>
+      {listing.isHidden && <p className="mt-4 rounded-md border-2 border-alert bg-white px-4 py-3 font-semibold">{t('harvest.hidden')}</p>}
       {listing.status === 'draft' && <p>{t('harvest.checkFirst')}</p>}
       {listing.status === 'active' && isWaitingToBeConfirmed(listing, todayInKenya()) && (
         <p className="mt-4 rounded-md border-2 border-alert bg-white px-4 py-3 font-semibold">{t('harvest.waiting')}</p>

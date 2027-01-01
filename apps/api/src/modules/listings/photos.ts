@@ -1,5 +1,5 @@
 import { MAX_PHOTOS } from '@mavuno/shared';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { Db } from '../../lib/db.ts';
 import { Refusal } from '../../lib/errors.ts';
 import { audit } from '../audit/index.ts';
@@ -83,4 +83,17 @@ export async function ownPhoto(db: Db, store: PhotoStore, farmerId: string, list
   const own = and(eq(listings.id, listingId), eq(listings.farmerId, farmerId));
   if (!(await db.$count(listings, own))) throw new Refusal(404, 'not_found');
   return readPhoto(db, store, listingId, id);
+}
+
+/** Rule F8: farmers whose new photos are copies of photos that someone else added before. */
+export async function copiedPhotos(db: Db, days: number): Promise<{ userId: string; otherUserId: string; times: number }[]> {
+  const { rows } = await db.execute<{ userId: string; otherUserId: string; times: number }>(sql`
+    SELECT copier.farmer_id AS "userId", owner.farmer_id AS "otherUserId", count(DISTINCT copy.id)::int AS times
+    FROM listing_photos copy
+    JOIN listings copier ON copier.id = copy.listing_id
+    JOIN listing_photos original ON original.content_hash = copy.content_hash AND original.id < copy.id
+    JOIN listings owner ON owner.id = original.listing_id AND owner.farmer_id <> copier.farmer_id
+    WHERE copy.created_at > now() - make_interval(days => ${days})
+    GROUP BY copier.farmer_id, owner.farmer_id`);
+  return rows;
 }

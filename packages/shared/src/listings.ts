@@ -67,6 +67,8 @@ export const myListingSchema = z.object({
   quantityBooked: z.number().int(),
   ...listingDates,
   harvestConfirmed: z.boolean(),
+  /** Somebody reported that it is not safe, and staff are looking at it. */
+  isHidden: z.boolean(),
   /** The first day on which the harvest can be confirmed. */
   confirmFrom: daySchema,
   answers: answersSchema,

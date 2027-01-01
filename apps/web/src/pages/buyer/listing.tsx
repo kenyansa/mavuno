@@ -10,6 +10,7 @@ import { useDay, useDistance, useName } from '../../parts/names.ts';
 import { orderLink } from '../../parts/order-link.ts';
 import { Page } from '../../parts/page.tsx';
 import { useRecord } from '../../parts/record.tsx';
+import { ReportListing } from '../../parts/report.tsx';
 import { NotFound } from '../not-found.tsx';
 
 /** One harvest, as a buyer sees it. */
@@ -68,6 +69,9 @@ function Details({ listing }: { listing: ListingPage }) {
       <FactList facts={facts} />
       <p>{t('listing.private')}</p>
       {!listing.tooFar && <Book listing={listing} />}
+      <div className="mt-8">
+        <ReportListing id={listing.id} />
+      </div>
     </Page>
   );
 }

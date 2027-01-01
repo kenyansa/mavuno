@@ -25,7 +25,7 @@ import { askForAuthenticator, checkAuthenticator } from './authenticator.ts';
 import { checkCode, sendCode, useCode } from './codes.ts';
 import { readPass, writePass } from './pass.ts';
 import { register } from './register.ts';
-import { endSession, findSession, mayUseAccount, startSession, type NewSession } from './sessions.ts';
+import { endSession, findSession, maySignIn, startSession, type NewSession } from './sessions.ts';
 import { users } from './tables.ts';
 
 const SIGN_UP = { name: 'mavuno_sign_up', path: '/api/auth/register' };
@@ -66,7 +66,7 @@ export const accountRoutes: FastifyPluginAsyncZod<Options> = async (app, { db, k
       const outcome = await db.transaction(async (tx) => {
         await useCode(tx, codeId);
         const { rows } = await tx.execute<{ id: string; name: string; allowed: boolean; roles: string[] }>(sql`
-          SELECT id, name, ${mayUseAccount} AS allowed,
+          SELECT id, name, ${maySignIn} AS allowed,
                  ARRAY(SELECT role FROM user_roles WHERE user_id = users.id) AS roles
           FROM users WHERE phone = ${phone}`);
         const user = rows[0];
@@ -127,14 +127,14 @@ export const accountRoutes: FastifyPluginAsyncZod<Options> = async (app, { db, k
 
   app.post(
     '/auth/sign-out',
-    { config: { access: 'signed-in' }, schema: { response: { 204: z.null() } } },
+    { config: { access: 'signed-in', whileSuspended: true }, schema: { response: { 204: z.null() } } },
     async (request, reply) => {
       await endSession(db, signedIn(request.user).sessionId);
       return reply.clearCookie(SESSION_COOKIE, { ...cookie, path: '/' }).status(204).send(null);
     },
   );
 
-  app.get('/me', { config: { access: 'signed-in' }, schema: { response: { 200: meSchema } } }, async (request) => {
+  app.get('/me', { config: { access: 'signed-in', whileSuspended: true }, schema: { response: { 200: meSchema } } }, async (request) => {
     const user = signedIn(request.user);
     return { ...user, place: await describeWard(db, user.wardId) };
   });

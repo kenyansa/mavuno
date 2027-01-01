@@ -1,4 +1,4 @@
-import { NO_RECORD, type LotStatus, type MyRatings, type Rate } from '@mavuno/shared';
+import { NO_RECORD, type LotStatus, type MyRatings, type Rate, type Side } from '@mavuno/shared';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import type { Db } from '../../lib/db.ts';
 import { brokenConstraint, Refusal } from '../../lib/errors.ts';
@@ -13,9 +13,14 @@ interface Ended {
   status: LotStatus;
   endedAt: Date | null;
 }
-/** What ratings need to know about lots. The orders module uses this one, so the app passes these in. */
+interface LotFacts extends Ended {
+  listingId: string;
+  brokenBy: 'buyer' | 'farmer' | 'both' | null;
+}
+/** What this module needs to know about lots. The orders module uses this one, so the app passes these in. */
 export interface Lots {
-  endedLot: (db: Db, userId: string, lotId: string) => Promise<Ended | null>;
+  lotOf: (db: Db, userId: string, lotId: string) => Promise<LotFacts | null>;
+  sidesOf: (db: Db, lotId: string) => Promise<Record<Side, string> | null>;
   referencesOf: (db: Db, lotIds: string[]) => Promise<Map<string, string>>;
 }
 
@@ -27,7 +32,7 @@ const closesAt = ({ status, endedAt }: Pick<Ended, 'status' | 'endedAt'>, days: 
 
 /** Says how the other side did. Once, and while the other side's rating is still hidden (or both are in). */
 export async function rate(db: Db, lots: Lots, raterId: string, lotId: string, { score, comment }: Rate): Promise<void> {
-  const lot = await lots.endedLot(db, raterId, lotId);
+  const lot = await lots.lotOf(db, raterId, lotId);
   if (!lot) throw new Refusal(404, 'not_found');
   const { rating_days: days } = await readSettings(db, 'rating_days');
   const until = closesAt(lot, days);

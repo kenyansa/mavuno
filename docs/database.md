@@ -840,8 +840,8 @@ erDiagram
     lots ||--o| disputes : "may have"
     disputes ||--o{ dispute_photos : "supported by"
     disputes ||--o{ dispute_decisions : "decided in"
-    disputes |o--o{ appeals : "appealed in"
-    strikes |o--o{ appeals : "appealed in"
+    disputes ||--o{ appeals : "appealed in"
+    strikes ||--o| strike_appeals : "appealed in"
 
     ratings {
         uuid id PK
@@ -858,17 +858,23 @@ erDiagram
         text severity
         timestamptz expires_at
     }
+    strike_appeals {
+        uuid strike_id PK, FK
+        uuid given_by FK
+        uuid decided_by FK
+        text outcome
+    }
     flags {
         uuid id PK
         uuid user_id FK
         uuid other_user_id FK
-        uuid reviewed_by FK
+        uuid handled_by FK
         text kind
     }
     reports {
         uuid id PK
         uuid reporter_id FK
-        uuid reported_user_id FK
+        uuid reported_id FK
         uuid lot_id FK
         uuid listing_id FK
         uuid handled_by FK
@@ -895,7 +901,6 @@ erDiagram
     appeals {
         uuid id PK
         uuid dispute_id FK
-        uuid strike_id FK
         uuid appellant_id FK
         uuid decided_by FK
     }
@@ -918,10 +923,10 @@ What each side says about the other after a lot ends.
 - Rows are never changed or deleted. A rating that could be changed could be traded for a better one.
 
 ### `shown_ratings` and `user_records` *(added)*
-Two **views**. `shown_ratings` has only the ratings that both sides have given, or that are more than 7 days old, so that nobody rates in revenge. `user_records` has one row for each person: bookings `kept` and `broken`, how many ratings, and their `average`. Everyone may see those numbers.
+Two **views**. `shown_ratings` has only the ratings that both sides have given, or that are more than 7 days old, so that nobody rates in revenge. `user_records` has one row for each person: bookings `kept` and `broken`, how many ratings, and their `average`. Everyone may see those numbers. It also has `strikes`, how many count now, which only search uses.
 
 ### `strikes`
-A breach that a person confirmed.
+A breach that a person confirmed, and what it brought. Small ones, which bring only a warning, are here too.
 
 | Column | Type | Notes |
 |---|---|---|
@@ -932,25 +937,41 @@ A breach that a person confirmed.
 | `reason` | text | Shown to the user |
 | `lot_id` | uuid? | **FK** → `lots` |
 | `given_by` | uuid | **FK** → `users` (staff) |
+| `consequence` | text | `warning`, `limited`, `strike`, `suspended`, `banned` |
+| `until` | timestamptz? | When the limit or suspension ends. Empty for a suspension that waits for a second person |
+| `reviewed_by` | uuid? | **FK** → `users` (staff): the second person, for a severe one. Never the same as `given_by` |
 | `expires_at` | timestamptz | 6 months later |
 | `removed_at` | timestamptz? | Set if an appeal succeeds |
 
-- **Index:** (`user_id`, `expires_at`), to count strikes that still apply.
+- **Index:** (`user_id`, `expires_at`), to count strikes that still apply. `lot_id`.
+- **Unique:** (`id`, `given_by`), only so that `strike_appeals` can point at both.
+
+### `strike_appeals` *(added)*
+Someone else looks at a strike again. One at most for each, because the foreign key is also the primary key.
+
+| Column | Type | Notes |
+|---|---|---|
+| `strike_id` | uuid | **PK** |
+| `given_by` | uuid | **FK** (`strike_id`, `given_by`) → `strikes`: really the person who gave it |
+| `reason` | text | From the user |
+| `outcome`, `answer` | text? | `upheld` or `removed`, and why |
+| `decided_by`, `decided_at` | uuid?, timestamptz? | Staff. Never the same as `given_by` |
 
 ### `flags`
-Something the **system** noticed, for a person to look at.
+Something the **system** noticed, for a person to look at. It changes nothing for the user.
 
 | Column | Type | Notes |
 |---|---|---|
 | `id` | uuid | **PK** |
-| `kind` | text | `same_id`, `same_payout_phone`, `repeat_pair`, `copied_photo`, ... |
+| `kind` | text | `same_payout_phone`, `repeat_pair`, `cancels_after_contact`, `never_accepts`, `copied_photo` |
 | `user_id` | uuid | **FK** → `users` |
 | `other_user_id` | uuid? | **FK** → `users`, when it is about a pair |
-| `details` | jsonb | No phone or ID numbers |
+| `times` | integer | How often it happened |
 | `status` | text | `open`, `dismissed`, `acted_on` |
-| `reviewed_by` | uuid? | **FK** → `users` (staff) |
+| `handled_by` | uuid? | **FK** → `users` (staff) |
 
-- **Indexes:** `created_at` for `open` rows, the review queue; `user_id`.
+- **Unique:** (`kind`, `user_id`, `other_user_id`) for `open` rows, so that two nights do not raise the same one twice.
+- **Index:** `user_id`.
 
 ### `reports`
 Something a **user** complained about.
@@ -958,15 +979,16 @@ Something a **user** complained about.
 | Column | Type | Notes |
 |---|---|---|
 | `id` | uuid | **PK** |
-| `reporter_id`, `reported_user_id` | uuid | **FK** → `users` |
+| `reporter_id`, `reported_id` | uuid | **FK** → `users`; must be different people |
 | `lot_id` | uuid? | **FK** → `lots` |
-| `listing_id` | uuid? | **FK** → `listings` |
-| `kind` | text | `abuse`, `unsafe_food`, `contact_sharing`, `false_listing`, `other` |
+| `listing_id` | uuid? | **FK** → `listings`. At least one of the two is filled in |
+| `kind` | text | `abuse`, `unsafe_food`, `contact_sharing`, `false_listing`, `trade_outside`, `visit`, `other` |
 | `text` | text | |
 | `status` | text | `open`, `dismissed`, `acted_on` |
 | `handled_by` | uuid? | **FK** → `users` (staff) |
 
-- **Indexes:** `created_at` for `open` rows; `reported_user_id`.
+- **Unique:** (`reporter_id`, `lot_id`, `listing_id`, `kind`) for `open` rows.
+- **Indexes:** `reported_id`; `listing_id` for `open` rows.
 
 ### `disputes`
 A problem with one lot. Its money is frozen until this is closed.
@@ -1018,7 +1040,7 @@ Photos from either side. Only the two sides and staff can see them.
 - **Index:** `dispute_id`.
 
 ### `appeals`
-A request for a different person to look again. Strikes get them too, later in phase 5.
+A request for a different person to look again at a dispute. Strikes have a table of their own, `strike_appeals`.
 
 | Column | Type | Notes |
 |---|---|---|
@@ -1217,7 +1239,7 @@ WHERE orders.reference = 'MV-7K3Q9';
 
 ## 11. Which phase creates what
 
-Built so far: everything in phases 0 to 4, and disputes and ratings from phase 5.
+Built so far: everything in phases 0 to 4, and disputes, ratings, strikes, flags and reports from phase 5.
 
 | Phase | Tables |
 |---|---|
@@ -1226,7 +1248,7 @@ Built so far: everything in phases 0 to 4, and disputes and ratings from phase 5
 | 2 Search and matching | No tables, but one view: `searchable_listings`. With 35,000 open listings a search took under 0.2 seconds, so no index was added |
 | 3 Orders and payments | `orders`, `lots`, `payments`, `payouts`, `refunds`, `ledger_entries`, `ledger_lines`, `mpesa_checks` |
 | 4 Requests, SMS and USSD | `requests`, `offers`, `ussd_sessions` |
-| 5 Trust | `ratings`, `strikes`, `flags`, `reports`, `disputes`, `dispute_decisions`, `dispute_photos`, `appeals`, `identity_checks`, `agent_counties` |
+| 5 Trust | `ratings`, `strikes`, `strike_appeals`, `flags`, `reports`, `disputes`, `dispute_decisions`, `dispute_photos`, `appeals`, `identity_checks`, `agent_counties` |
 
 A column that points to a table from a later phase, such as `lots.offer_id`, is added in that later phase.
 
@@ -1822,6 +1844,33 @@ WHERE kept + broken > 0 ORDER BY broken DESC;
 
 `kept` and `broken` themselves are **not** stored, like the total of an order. Store what happened, and work out what it adds up to.
 
+**49. Borrow a column to make a rule possible.** "Whoever decides the appeal is not the person who gave the strike" is about two rows, as in lesson 44. There it took a trigger. Here there is another way: copy `given_by` into the appeal, and let a foreign key of two columns prove that the copy is right. Now both are in **one** row, and a plain check can compare them:
+
+```sql
+SELECT conname, pg_get_constraintdef(oid) FROM pg_constraint
+WHERE conrelid = 'strike_appeals'::regclass AND contype IN ('f', 'c');
+```
+
+It works because `given_by` never changes. Disputes needed the trigger, because there two people can have had a part in the first decision, or one.
+
+**50. Work it out from everything, not from the last thing.** A farmer has two suspensions, and wins the appeal against one. Setting the account back to `active` would be wrong. So no code ever says "undo": after each change, the account gets whatever the strikes that are left call for:
+
+```sql
+SELECT consequence, until FROM strikes
+WHERE user_id = '...' AND removed_at IS NULL AND (until IS NULL OR until > now())
+  AND consequence IN ('limited', 'suspended', 'banned');
+```
+
+`users.status` is a copy of the answer, kept because every request asks for it. A copy is safe when one function writes it, always in full.
+
+**51. When two `NULL`s should be the same.** A flag may be about one person, and then `other_user_id` is `NULL`. Lesson 38 said that a unique column may hold many `NULL`s, so the same flag could be raised again every night. `NULLS NOT DISTINCT` turns that around:
+
+```sql
+SELECT indexdef FROM pg_indexes WHERE indexname IN ('flags_one_open', 'reports_one_open');
+```
+
+Look at the `WHERE` too: once staff have dealt with a flag, a new one may be raised later.
+
 ### Check yourself
 
 1. Why is `wards.constituency_id` not unique, while `staff_authenticators.user_id` is?
@@ -1837,6 +1886,7 @@ WHERE kept + broken > 0 ORDER BY broken DESC;
 11. A ledger entry has a wrong amount. May you `UPDATE` it?
 12. A lot has two rows in `payouts`. Has the farmer been paid twice?
 13. Why does `requests` not have a column `accepted_offer_id`?
+14. Why is `strike_appeals.strike_id` a primary key, while `appeals.dispute_id` is not?
 
 <details>
 <summary>Answers</summary>
@@ -1854,5 +1904,6 @@ WHERE kept + broken > 0 ORDER BY broken DESC;
 11. No, and the application's user is not even allowed to. Add a new entry that undoes the difference, with `corrects_entry_id` pointing at the wrong one. Then everyone can see both what happened and that it was put right.
 12. No. The partial unique index allows one row for each lot that has not failed, so all but one of them must be failed tries.
 13. A request may need several offers to be met, and one column holds only one. The "many" side points at the "one" side: each offer says which request it is for, and whether it was accepted.
+14. One person gets a strike, so there is one appeal at most. A dispute has two sides, and each may appeal once: there the unique pair is (`dispute_id`, `appellant_id`).
 
 </details>

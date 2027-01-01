@@ -2,6 +2,7 @@ import { addDays, bookableQuantity, todayInKenya, wrongAnswers, type MyListing, 
 import { and, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import type { Db } from '../../lib/db.ts';
 import { brokenConstraint, Refusal } from '../../lib/errors.ts';
+import { mayBegin } from '../accounts/index.ts';
 import { readSettings } from '../admin/index.ts';
 import { audit } from '../audit/index.ts';
 import { allProducts, findProduct } from '../catalogue/index.ts';
@@ -27,6 +28,7 @@ async function readListings(db: Db, which: SQL | undefined): Promise<MyListing[]
     photoIds: photos.get(row.id) ?? [],
     names: namesFor(row, products.get(row.productId)),
     harvestConfirmed: row.harvestConfirmedAt !== null,
+    isHidden: row.hiddenAt !== null,
     confirmFrom: addDays(row.harvestFrom, -days),
   }));
 }
@@ -102,6 +104,7 @@ const farmIsTheirs = (error: unknown): never => {
 };
 
 export async function createListing(db: Db, farmerId: string, input: SaveListing): Promise<string> {
+  await mayBegin(db, farmerId);
   const values = await fitToProduct(db, input, true);
   await checkDates(db, input);
   const { quantityBookable } = await bookable(db, input, false);

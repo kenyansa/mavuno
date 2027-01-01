@@ -1,4 +1,4 @@
-import { clockInKenya, dayInKenya, formatCents, type Language } from '@mavuno/shared';
+import { clockInKenya, dayInKenya, formatCents, type Consequence, type Language } from '@mavuno/shared';
 
 interface ProductNames {
   nameEn: string;
@@ -48,6 +48,10 @@ export interface Messages {
   /** Empty appealUntil: it is final. */
   dispute_decided: { params: { reference: string; farmerCents: number; buyerCents: number; appealUntil: string | null }; secret: null };
   dispute_appealed: { params: { reference: string }; secret: null };
+  strike_given: { params: { rule: string; consequence: Consequence; until: string | null }; secret: null };
+  strike_removed: { params: { rule: string }; secret: null };
+  strike_upheld: { params: { rule: string }; secret: null };
+  listing_hidden: { params: ProductNames; secret: null };
 }
 /** What a buyer asked for. */
 type Asked = ProductNames & { quantity: number; county: string; neededBy: string };
@@ -58,6 +62,17 @@ export type Template = keyof Messages;
 type Writer<Name extends Template> = (
   values: Messages[Name]['params'] & (Messages[Name]['secret'] extends null ? unknown : Messages[Name]['secret']),
 ) => string;
+
+const CONSEQUENCE: Record<Language, Record<Consequence, string>> = {
+  en: {
+    warning: 'This is a warning', limited: 'You cannot list or order', strike: 'You have a strike, and come later in search',
+    suspended: 'Your account is suspended', banned: 'Your account is closed for good',
+  },
+  sw: {
+    warning: 'Hili ni onyo', limited: 'Huwezi kuuza au kuagiza kipya', strike: 'Utaonekana chini kwenye utafutaji',
+    suspended: 'Akaunti yako imesimamishwa', banned: 'Akaunti yako imefungwa kabisa',
+  },
+};
 
 // Under 160 plain characters, so each is one SMS. A code comes with a reminder not to share it (rule G7).
 export const templates: { [Name in Template]: Record<Language, Writer<Name>> } = {
@@ -210,5 +225,23 @@ export const templates: { [Name in Template]: Record<Language, Writer<Name>> } =
   dispute_appealed: {
     en: ({ reference }) => `Mavuno ${reference}: the other side has appealed. Someone else at Mavuno will look at it again. The deposit stays on hold.`,
     sw: ({ reference }) => `Mavuno ${reference}: upande wa pili umekata rufaa. Mhudumu mwingine wa Mavuno ataangalia upya. Amana bado imezuiwa.`,
+  },
+  strike_given: {
+    en: ({ rule, consequence, until }) =>
+      `Mavuno: you broke rule ${rule}. ${CONSEQUENCE.en[consequence]}${until ? ` until ${clockInKenya(until, 'en')}` : ''}. See why, or appeal, under "My standing" on Mavuno.`,
+    sw: ({ rule, consequence, until }) =>
+      `Mavuno: umevunja kanuni ${rule}. ${CONSEQUENCE.sw[consequence]}${until ? ` hadi ${clockInKenya(until, 'sw')}` : ''}. Ona sababu au kata rufaa: "Hali yangu", Mavuno.`,
+  },
+  strike_removed: {
+    en: ({ rule }) => `Mavuno: we looked again, and took back what we said about rule ${rule}. It no longer counts against you.`,
+    sw: ({ rule }) => `Mavuno: tumeangalia upya na kufuta tulichosema kuhusu kanuni ${rule}. Hakihesabiwi tena dhidi yako.`,
+  },
+  strike_upheld: {
+    en: ({ rule }) => `Mavuno: someone else looked at your appeal about rule ${rule}. The decision stays. See why under "My standing" on Mavuno.`,
+    sw: ({ rule }) => `Mavuno: mhudumu mwingine ameangalia rufaa yako kuhusu kanuni ${rule}. Uamuzi haubadiliki. Ona sababu: "Hali yangu", Mavuno.`,
+  },
+  listing_hidden: {
+    en: ({ nameEn }) => `Mavuno: someone reported that your ${nameEn} may not be safe to eat. New buyers cannot see it until we have looked into it.`,
+    sw: ({ nameSw }) => `Mavuno: mtu ameripoti kwamba ${nameSw} yako huenda si salama kuliwa. Wanunuzi wapya hawataiona hadi tuchunguze.`,
   },
 };

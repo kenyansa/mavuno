@@ -1,8 +1,8 @@
-import { decideDisputeSchema, formatCents, OUTCOMES, parseShillings, shareOut, type DisputedLot, type Outcome, type StaffDispute } from '@mavuno/shared';
+import { decideDisputeSchema, formatCents, OUTCOMES, parseShillings, shareOut, SIDES, type DisputedLot, type Outcome, type Side, type StaffDispute } from '@mavuno/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useParams } from 'react-router';
+import { useNavigate, useParams } from 'react-router';
 import { api, ApiFailure, disputesQuery, staffDisputeQuery } from '../../api.ts';
 import { DecisionPart, DisputedLotFacts, DisputeStory } from '../../parts/dispute-story.tsx';
 import { Failure, Field, FieldError, focusFirstError, inputStyle, Submit, TextButton, typedIn } from '../../parts/form.tsx';
@@ -30,9 +30,26 @@ function Details({ found: { lot, dispute, may, proposed } }: { found: StaffDispu
       {proposed && <DecisionPart decision={proposed} title={t('dispute.proposed')} />}
       {may.includes('decide') && <Decide id={dispute.id} lot={lot} />}
       {may.includes('check') && <Check id={dispute.id} />}
+      <PersonLinks lotId={lot.id} />
       {proposed && !may.includes('check') && <p className="mt-4">{t('dispute.needsSecond')}</p>}
       {dispute.status === 'appealed' && !proposed && !may.includes('decide') && <p className="mt-4">{t('dispute.needsOther')}</p>}
     </Page>
+  );
+}
+
+/** To look at how someone behaved before, and to give a strike for this booking. */
+function PersonLinks({ lotId }: { lotId: string }) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const open = useMutation({
+    mutationFn: (side: Side) => api.personOfLot(lotId, side),
+    onSuccess: ({ id }) => void navigate(`/admin/people/${id}?lot=${lotId}`),
+  });
+  return (
+    <div className="mt-6 flex flex-wrap gap-x-6">
+      {SIDES.map((side) => <TextButton key={side} onClick={() => open.mutate(side)}>{t(`conduct.see.${side}`)}</TextButton>)}
+      <Failure error={open.error} />
+    </div>
   );
 }
 

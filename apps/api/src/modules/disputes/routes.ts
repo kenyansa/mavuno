@@ -13,7 +13,7 @@ import { acceptDecision, checkDecision, decideDispute } from './decide.ts';
 import { disputeQueue, myDispute, myDisputePhoto, staffDispute, staffDisputePhoto } from './read.ts';
 import { addDisputePhoto, answerDispute, appealDispute, reportProblem } from './report.ts';
 
-const sides = { access: ['buyer', 'farmer'] } as const;
+const sides = { access: ['buyer', 'farmer'], whileSuspended: true } as const;
 const staff = { access: ['support', 'admin'] } as const;
 const params = z.object({ id: z.uuid() });
 const photoParams = params.extend({ photoId: z.uuid() });

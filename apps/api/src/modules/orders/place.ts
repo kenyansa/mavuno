@@ -4,7 +4,7 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { Keys } from '../../lib/crypto.ts';
 import type { Db } from '../../lib/db.ts';
 import { Refusal } from '../../lib/errors.ts';
-import { sharesPhone, tell, trustOf } from '../accounts/index.ts';
+import { mayBegin, sharesPhone, tell, trustOf } from '../accounts/index.ts';
 import { readSettings } from '../admin/index.ts';
 import { audit } from '../audit/index.ts';
 import { lockForOrder } from '../listings/index.ts';
@@ -49,6 +49,7 @@ export async function orderOffered(tx: Db, keys: Keys, buyerId: string, input: O
 
 /** Checks an order and saves it. With a request, the prices are those that the farmers offered. */
 async function writeOrder(tx: Db, buyerId: string, input: Omit<PlaceOrder, 'lots'> & { lots: (PlaceOrder['lots'][number] & { offerId?: string })[] }, requestId: string | null) {
+  await mayBegin(tx, buyerId);
   const settings = await readSettings(
     tx,
     'booking_fee_bps', 'booking_fee_min_cents', 'deposit_bps', 'farmer_answer_hours', 'payment_minutes', 'pickup_hours_ahead',

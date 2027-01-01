@@ -10,6 +10,7 @@ import { useClock, useName } from '../../parts/names.ts';
 import { Page } from '../../parts/page.tsx';
 import { ProblemLink } from '../../parts/problem-link.tsx';
 import { RateLink } from '../../parts/rate.tsx';
+import { ReportPerson } from '../../parts/report.tsx';
 import { RecordLine } from '../../parts/record.tsx';
 import { NotFound } from '../not-found.tsx';
 import { ChangeBooking } from './change-booking.tsx';
@@ -112,6 +113,7 @@ function LotRow({ orderId, lot }: { orderId: string; lot: OrderData['lots'][numb
       )}
       <ProblemLink lot={lot} />
       <RateLink lot={lot} other="farmer" />
+      <ReportPerson lot={lot} other="farmer" />
       {lot.status === 'booked' && <ChangeBooking orderId={orderId} lot={lot} />}
       {lot.status === 'offered' && <p className="text-base text-soft">{t('order.answerBy', { time: clock(lot.respondBy) })}</p>}
     </li>

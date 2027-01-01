@@ -63,11 +63,17 @@ export async function moveLot(tx: Db, lot: LotRow, { actorId, to, change = {}, r
 }
 
 /** A lot that one of its two sides may say something about. Anyone else is told that there is none. */
-export async function endedLot(db: Db, userId: string, id: string) {
+export async function lotOf(db: Db, userId: string, id: string) {
   const [lot] = await db
-    .select({ buyerId: lots.buyerId, farmerId: lots.farmerId, status: lots.status, endedAt: lots.endedAt })
+    .select({ buyerId: lots.buyerId, farmerId: lots.farmerId, listingId: lots.listingId, status: lots.status, endedAt: lots.endedAt, brokenBy: lots.brokenBy })
     .from(lots)
     .where(and(eq(lots.id, id), or(eq(lots.buyerId, userId), eq(lots.farmerId, userId))));
+  return lot ?? null;
+}
+
+/** Who the two sides are, for staff who have to talk about a breach with one of them. */
+export async function sidesOf(db: Db, id: string): Promise<{ buyer: string; farmer: string } | null> {
+  const [lot] = await db.select({ buyer: lots.buyerId, farmer: lots.farmerId }).from(lots).where(eq(lots.id, id));
   return lot ?? null;
 }
 
