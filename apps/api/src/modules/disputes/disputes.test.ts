@@ -1,7 +1,7 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { addDays, shareOut, todayInKenya, type DisputeQueue, type MyDispute, type Order, type ReportProblem, type StaffDispute } from '@mavuno/shared';
+import { addDays, shareOut, todayInKenya, type DisputeQueue, type MyDispute, type MyListing, type Order, type ReportProblem, type StaffDispute } from '@mavuno/shared';
 import sharp from 'sharp';
 import { beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { Browser, newPhone, receiveSms, signedInStaff, testApp, testConfig, testKeys } from '../../../test/app.ts';
@@ -287,4 +287,42 @@ test('whatever the share, no shilling is lost or made', () => {
       }
     }
   }
+});
+
+test('rule B3: a buyer who pushed the price loses the deposit to the farmer', async () => {
+  const { buyer, farmer, lotId, path, report, status, disputeId } = await booked();
+  const before = await balances(owner);
+  await report(farmer, 'price_pushed', 'They wanted to pay half');
+  await buyer.call('POST', `${path}/answer`, { answer: 'It was too much' });
+  await decide(staff[0], await disputeId(), 'completed');
+  await passes(lotId, 'appeal_until');
+  await advanceDisputes(db, testKeys);
+  await mpesa.settle();
+  expect(await status()).toBe('completed');
+  expect(mpesa.sentTo(farmer.phone)).toBe(400_000);
+  // The fee stays, and the buyer gets nothing back.
+  expect(await sumsSince(before)).toEqual({ mpesa: -400_000, deposits_held: 400_000 });
+  expect((await owner.query('SELECT broken_by FROM lots WHERE id = $1', [lotId])).rows).toEqual([{ broken_by: 'buyer' }]);
+});
+
+test('rule F4: a new price is for new orders, and asking for more brings a full refund', async () => {
+  const { buyer, farmer, lotId, path, report, status, disputeId, order } = await booked({ hoursAgo: -8 * 24 });
+  const { rows } = await owner.query<{ id: string }>('SELECT listing_id AS id FROM lots WHERE id = $1', [lotId]);
+  const url = `/me/listings/${rows[0]?.id}`;
+  const listing = (await farmer.call('GET', url)).body as MyListing;
+  const change = { ...listing, quantity: listing.quantityEstimated, pricePerUnitCents: 480_000, answers: { drying: 'sun' } };
+  expect(await farmer.call('PUT', url, change)).toMatchObject({ status: 204 });
+  expect((await farmer.call('GET', url)).body).toMatchObject({ pricePerUnitCents: 480_000 });
+  expect((await order()).lots).toMatchObject([{ pricePerUnitCents: 400_000 }]);
+
+  await owner.query(`UPDATE lots SET pickup_at = now() - interval '2 hours' WHERE id = $1`, [lotId]);
+  await report(buyer, 'price_changed', 'They asked for KES 4,800');
+  await farmer.call('POST', `${path}/answer`, { answer: 'Prices went up' });
+  await decide(staff[0], await disputeId(), 'refunded');
+  await passes(lotId, 'appeal_until');
+  await advanceDisputes(db, testKeys);
+  await mpesa.settle();
+  expect(await status()).toBe('refunded');
+  expect(mpesa.sentTo(buyer.phone)).toBe(520_000);
+  expect((await owner.query('SELECT broken_by FROM lots WHERE id = $1', [lotId])).rows).toEqual([{ broken_by: 'farmer' }]);
 });
