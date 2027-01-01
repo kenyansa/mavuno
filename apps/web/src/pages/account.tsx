@@ -26,7 +26,7 @@ export function Account() {
     ...(me.businessName ? [{ name: t('account.business'), value: me.businessName }] : []),
   ];
   const decides = me.roles.includes('admin') || me.roles.includes('support');
-  const forStaff = decides ? [{ to: '/admin/disputes', text: t('dispute.list') }] : [];
+  const forStaff = decides ? [{ to: '/admin/disputes', text: t('dispute.list') }, { to: '/admin/conduct', text: t('conduct.list') }] : [];
   const menu = me.roles.includes('admin')
     ? [
         ...forStaff,
@@ -46,11 +46,18 @@ export function Account() {
               ] : []),
           ...(me.roles.includes('buyer') ? [{ to: '/orders', text: t('order.list') }, { to: '/requests', text: t('request.list') }] : []),
           { to: '/ratings', text: t('rate.mine') },
+          { to: '/standing', text: t('standing.title') },
           { to: '/search', text: t('search.title') },
           { to: '/products', text: t('nav.products') },
         ];
   return (
     <Page title={t('account.title', { name: me.name })}>
+      {me.standing !== 'active' && (
+        <p className="mb-4 rounded-md border-2 border-alert bg-white px-4 py-3 font-semibold">
+          {t(`standing.now.${me.standing}`)}{' '}
+          <Link to="/standing" className="text-leaf underline underline-offset-4">{t('standing.see')}</Link>
+        </p>
+      )}
       <p>{t(isStaff ? 'account.staff' : 'account.next')}</p>
       <nav aria-label={t('account.menu')} className="mt-6">
         <ul className="divide-y divide-line/40 border-y border-line/40">

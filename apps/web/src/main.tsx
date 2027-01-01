@@ -4,9 +4,11 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Route, Routes } from 'react-router';
 import { Account } from './pages/account.tsx';
+import { Conduct } from './pages/admin/conduct.tsx';
 import { DisputePage } from './pages/admin/dispute.tsx';
 import { Disputes } from './pages/admin/disputes.tsx';
 import { Money } from './pages/admin/money.tsx';
+import { Person } from './pages/admin/person.tsx';
 import { AdminProduct } from './pages/admin/product.tsx';
 import { AdminProducts } from './pages/admin/products.tsx';
 import { Suggestions } from './pages/admin/suggestions.tsx';
@@ -37,6 +39,7 @@ import { Ratings } from './pages/ratings.tsx';
 import { Rules } from './pages/rules.tsx';
 import { SignIn } from './pages/sign-in.tsx';
 import { SignUp } from './pages/sign-up.tsx';
+import { Standing } from './pages/standing.tsx';
 import { Layout } from './parts/layout.tsx';
 import './styles.css';
 import './text/index.ts';
@@ -77,10 +80,13 @@ createRoot(root).render(
             <Route path="nearby/:id" element={<NearbyRequestPage />} />
             <Route path="bookings" element={<Bookings />} />
             <Route path="earnings" element={<Earnings />} />
+            <Route path="standing" element={<Standing />} />
             <Route path="ratings" element={<Ratings />} />
             <Route path="problems/:id" element={<Problem />} />
             <Route path="admin/disputes" element={<Disputes />} />
             <Route path="admin/disputes/:id" element={<DisputePage />} />
+            <Route path="admin/conduct" element={<Conduct />} />
+            <Route path="admin/people/:id" element={<Person />} />
             <Route path="admin/money" element={<Money />} />
             <Route path="harvest-map" element={<HarvestMapPage />} />
             <Route path="search" element={<SearchForm />} />

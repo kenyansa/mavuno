@@ -2,6 +2,7 @@ import {
   adminProductSchema,
   apiErrorSchema,
   bookingSchema,
+  conductQueueSchema,
   disputeQueueSchema,
   farmSchema,
   harvestMapSchema,
@@ -12,10 +13,13 @@ import {
   myListingSchema,
   myRatingsSchema,
   myRequestSchema,
+  myStandingSchema,
   nearbyRequestSchema,
   orderSchema,
   orderTermsSchema,
   payoutSchema,
+  personDetailsSchema,
+  personSchema,
   placeSchema,
   pointSchema,
   productSchema,
@@ -28,11 +32,14 @@ import {
   type AddUnit,
   type AddVariety,
   type ConfirmHarvest,
+  type DecideAppeal,
   type DecideDispute,
   type Decision,
   type EditProduct,
   type ErrorCode,
   type FarmerReason,
+  type GiveStrike,
+  type Handled,
   type Handover,
   type Language,
   type MakeOffer,
@@ -46,6 +53,8 @@ import {
   type SaveFarm,
   type SaveListing,
   type SaveRequest,
+  type SendReport,
+  type Side,
   type SuggestInput,
 } from '@mavuno/shared';
 import { queryOptions } from '@tanstack/react-query';
@@ -131,6 +140,14 @@ export const api = {
   decideDispute: (id: string, input: DecideDispute) => call(z.null(), 'POST', `/admin/disputes/${id}/decision`, input),
   checkDecision: (id: string, approve: boolean) => call(z.null(), 'POST', `/admin/disputes/${id}/check`, { approve }),
   rate: (lotId: string, input: Rate) => call(z.null(), 'POST', `/me/lots/${lotId}/rating`, input),
+  sendReport: (input: SendReport) => call(z.null(), 'POST', '/me/reports', input),
+  appealStrike: (id: string, reason: string) => call(z.null(), 'POST', `/me/strikes/${id}/appeal`, { reason }),
+  giveStrike: (userId: string, input: GiveStrike) => call(z.null(), 'POST', `/admin/people/${userId}/strikes`, input),
+  reviewStrike: (id: string, ban: boolean) => call(z.null(), 'POST', `/admin/strikes/${id}/review`, { ban }),
+  decideAppeal: (id: string, input: DecideAppeal) => call(z.null(), 'POST', `/admin/strikes/${id}/appeal`, input),
+  handle: (what: 'reports' | 'flags', id: string, result: Handled) => call(z.null(), 'POST', `/admin/${what}/${id}`, { result }),
+  openDetails: (userId: string, reason: string) => call(personDetailsSchema, 'POST', `/admin/people/${userId}/details`, { reason }),
+  personOfLot: (lotId: string, side: Side) => call(z.object({ id: z.string() }), 'GET', `/admin/lots/${lotId}/people/${side}`),
   postRequest: (input: SaveRequest) => call(z.object({ id: z.string() }), 'POST', '/me/requests', input),
   withdrawRequest: (id: string) => call(z.null(), 'POST', `/me/requests/${id}/withdraw`),
   acceptOffers: (id: string, input: AcceptOffers) => call(z.object({ id: z.string() }), 'POST', `/me/requests/${id}/accept`, input),
@@ -232,6 +249,10 @@ export const earningsQuery = queryOptions({
 export const myDisputeQuery = (lotId: string) =>
   queryOptions({ queryKey: ['dispute', lotId], queryFn: () => call(myDisputeSchema, 'GET', `/me/lots/${lotId}/dispute`), staleTime: 0 });
 export const myRatingsQuery = queryOptions({ queryKey: ['ratings'], queryFn: () => call(myRatingsSchema, 'GET', '/me/ratings'), staleTime: 0 });
+export const standingQuery = queryOptions({ queryKey: ['standing'], queryFn: () => call(myStandingSchema, 'GET', '/me/standing'), staleTime: 0 });
+export const conductQuery = queryOptions({ queryKey: ['admin', 'conduct'], queryFn: () => call(conductQueueSchema, 'GET', '/admin/conduct'), staleTime: 0 });
+export const personQuery = (id: string) =>
+  queryOptions({ queryKey: [...conductQuery.queryKey, id], queryFn: () => call(personSchema, 'GET', `/admin/people/${id}`), staleTime: 0 });
 export const disputesQuery = queryOptions({ queryKey: ['admin', 'disputes'], queryFn: () => call(disputeQueueSchema, 'GET', '/admin/disputes'), staleTime: 0 });
 export const staffDisputeQuery = (id: string) =>
   queryOptions({ queryKey: [...disputesQuery.queryKey, id], queryFn: () => call(staffDisputeSchema, 'GET', `/admin/disputes/${id}`), staleTime: 0 });

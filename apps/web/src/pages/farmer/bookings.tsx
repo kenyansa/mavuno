@@ -8,6 +8,7 @@ import { useClock, useName } from '../../parts/names.ts';
 import { Page } from '../../parts/page.tsx';
 import { ProblemLink } from '../../parts/problem-link.tsx';
 import { RateLink } from '../../parts/rate.tsx';
+import { ReportPerson } from '../../parts/report.tsx';
 import { useRecord } from '../../parts/record.tsx';
 import { ManageBooking } from './manage-booking.tsx';
 
@@ -68,6 +69,7 @@ function Row({ booking }: { booking: Booking }) {
       {booking.status === 'booked' && <p>{t('booking.bookedNote', { amount: formatCents(booking.balanceCents) })}</p>}
       <ProblemLink lot={booking} />
       <RateLink lot={booking} other="buyer" />
+      <ReportPerson lot={booking} other="buyer" />
       {booking.status === 'booked' && <ManageBooking booking={booking} />}
       {booking.status === 'accepted' && (
         <p>
