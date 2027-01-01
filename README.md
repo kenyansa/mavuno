@@ -17,7 +17,9 @@ This is a portfolio project. All people and farms in it are made up, and no real
 |---|---|---|
 | ![The demo story, with a button for the next step](docs/screenshots/demo-story-phone.png) | ![Wanjiru checks her mangoes before publishing](docs/screenshots/demo-step-phone.png) | ![Three farmers near each other, with a price for all of it](docs/screenshots/demo-group-phone.png) |
 
-To play it yourself, run the app with `DEMO=on` in `.env` and open `/demo`. You need no phone and no code.
+[**Play it yourself**](https://mavuno-hi65.onrender.com/demo). You need no phone and no code. The site sleeps when nobody visits, so the first page can take about a minute.
+
+Or run the app on your own computer with `DEMO=on` in `.env`, and open `/demo`.
 
 ## What is in it
 
