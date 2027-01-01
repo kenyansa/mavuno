@@ -6,6 +6,7 @@ import { Refusal } from '../../lib/errors.ts';
 import { findByPhone, provePhone } from '../accounts/index.ts';
 import { readSettings } from '../admin/index.ts';
 import { allProducts } from '../catalogue/index.ts';
+import { badgeSteps } from './badge.ts';
 import { bookingSteps } from './bookings.ts';
 import { listSteps } from './list-harvest.ts';
 import { listingSteps } from './listings.ts';
@@ -17,7 +18,7 @@ import { texts, type Texts } from './text.ts';
 const MENU = 'menu';
 const CONTINUE = 'continue';
 const BACK_TO_MENU = '0';
-const MENU_STEPS = ['list.product', 'bookings', 'requests', 'handover', 'listings', 'help'];
+const MENU_STEPS = ['list.product', 'bookings', 'requests', 'handover', 'listings', 'badge', 'help'];
 /** For numbers that we do not know. */
 const USUAL_LANGUAGE: Language = 'sw';
 
@@ -44,6 +45,7 @@ const steps: Record<string, Step> = {
   ...bookingSteps,
   ...requestSteps,
   ...listingSteps,
+  ...badgeSteps,
 };
 
 const inWords = (error: unknown, t: Texts): string => {

@@ -45,6 +45,8 @@ export const myTrustSchema = z.object({
   farmVerified: z.boolean().nullable(),
   record: recordSchema,
   needs: z.object({ bookings: z.number().int(), percent: z.number().int() }),
+  /** An ID number is erased after so many years. */
+  keepYears: z.number().int(),
 });
 export type MyTrust = z.infer<typeof myTrustSchema>;
 export const identityQueueSchema = z.array(z.object({ id: z.uuid(), userId: z.uuid(), sameId: z.boolean(), createdAt: time }));

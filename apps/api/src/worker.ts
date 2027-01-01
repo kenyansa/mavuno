@@ -12,7 +12,7 @@ import { expireHolds, expireOffers, moneyEvents, oftenCancel, repeatedPairs, war
 import { choosePaymentProvider, compareWithMpesa, moveMoney } from './modules/payments/index.ts';
 import { advanceDisputes } from './modules/disputes/index.ts';
 import { expireRequests, neverAccept } from './modules/requests/index.ts';
-import { endLimits, raiseFlags, refreshTrust } from './modules/trust/index.ts';
+import { endLimits, eraseOldIdentities, raiseFlags, refreshTrust } from './modules/trust/index.ts';
 import { cleanUpUssd } from './modules/ussd/index.ts';
 import { africasTalkingMessages, cleanUpMessages, deliverMessages, fakeMessageProvider } from './modules/notifications/index.ts';
 
@@ -37,6 +37,8 @@ await boss.work('clean-up', async () => {
   await cleanUpSignIn(db);
   await cleanUpMessages(db);
   await cleanUpUssd(db);
+  const erased = await eraseOldIdentities(db);
+  if (erased) logger.info({ erased }, 'Old ID numbers erased');
 });
 // Often, so that a night without power makes no difference.
 await boss.createQueue('expire-listings');

@@ -304,15 +304,16 @@ National ID checks for the Verified badge. Kept away from `users`, so that ordin
 |---|---|---|
 | `id` | uuid | **PK** |
 | `user_id` | uuid | **FK** → `users` |
-| `id_number_encrypted` | bytea | |
-| `id_number_hash` | bytea | Lets us spot the same ID twice without reading it |
+| `id_number_encrypted` | bytea? | Erased 5 years after it was sent |
+| `id_number_hash` | bytea? | Lets us spot the same ID twice without reading it. Erased with the number |
 | `status` | text | `pending`, `passed`, `failed` |
 | `checked_by` | uuid? | **FK** → `users` (staff) |
 | `checked_at` | timestamptz? | |
 
 - **Indexes:** `user_id`, and `id_number_hash` to find matches. The hash is not unique, because a match is flagged for a person to review, not refused.
 - **Unique:** `user_id` for rows that have not failed. So one person has one check that is open or passed, and may try again after a failed one.
-- **Checks:** `checked_by` and `checked_at` are filled exactly when the status is no longer `pending`, and nobody checks their own ID.
+- `erased_at` (timestamptz?) says when the number was erased. That the ID was checked, by whom and when, stays, so nobody loses a badge. One that nobody checked in 5 years is deleted as a whole.
+- **Checks:** the number and its hash are both there, or both gone and `erased_at` filled. `checked_by` and `checked_at` are filled exactly when the status is no longer `pending`, and nobody checks their own ID.
 
 ### `farms`
 Where produce grows and is collected.
@@ -1896,6 +1897,15 @@ WHERE trust_level <> level;
 ```
 
 Any row here is put right within 10 minutes. Move a verified farm to another ward, run it at once, and you can see one. A badge that is a few minutes late harms nobody. The number of crates left could not wait like that, so lesson 48's advice stands: do not store what you can work out, unless you know how late the copy may be.
+
+**54. Forget the value, keep the fact.** An ID number is erased after 5 years, but the badge it earned must stay. Deleting the row would lose both. So the columns with the number may be `NULL`, and a `CHECK` allows only two shapes: number and hash both there, or both gone with a date in `erased_at`:
+
+```sql
+SELECT conname, pg_get_constraintdef(oid) FROM pg_constraint
+WHERE conrelid = 'identity_checks'::regclass AND contype = 'c';
+```
+
+`num_nonnulls` counts how many of its values are filled. Without the check, a mistake could erase the number and leave the hash, and a hash can still tell who has the same ID.
 
 ### Check yourself
 

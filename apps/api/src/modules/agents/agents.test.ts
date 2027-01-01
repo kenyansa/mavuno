@@ -4,7 +4,7 @@ import { Browser, newPhone, receiveSms, signedInStaff, testApp, testKeys } from 
 import { testDatabase } from '../../../test/database.ts';
 import { WARDS } from '../../../test/harvests.ts';
 import { trading, type Trader } from '../../../test/trade.ts';
-import { refreshTrust } from '../trust/index.ts';
+import { eraseOldIdentities, refreshTrust } from '../trust/index.ts';
 import { ussdSecret } from '../ussd/index.ts';
 
 vi.setConfig({ testTimeout: 30_000, hookTimeout: 60_000 });
@@ -189,6 +189,29 @@ describe('trust levels', () => {
     expect((await checkOf(two))?.sameId).toBe(true);
     const { flags } = (await support.call('GET', '/admin/conduct')).body as ConductQueue;
     expect(flags).toContainEqual(expect.objectContaining({ kind: 'same_id', userId: two.id, otherUserId: one.id }));
+  });
+
+  test('an ID number is erased after 5 years, and the badge stays', async () => {
+    const [checked, waiting, recent] = [await person('buyer'), await person('buyer'), await person('buyer')];
+    await pass(checked, '10000007');
+    await pass(recent, '10000008');
+    await waiting.call('POST', '/me/identity', { idNumber: '10000009' });
+    const sent = (who: Trader, ago: string) => owner.query('UPDATE identity_checks SET created_at = now() - $2::interval WHERE user_id = $1', [who.id, ago]);
+    for (const who of [checked, waiting]) await sent(who, '5 years 1 day');
+    await sent(recent, '4 years 11 months');
+    expect(await eraseOldIdentities(db)).toBe(2);
+    expect(await eraseOldIdentities(db)).toBe(0);
+    const { rows } = await owner.query(
+      `SELECT user_id, status, num_nonnulls(id_number_encrypted, id_number_hash) AS kept, checked_by IS NOT NULL AS checked
+       FROM identity_checks WHERE user_id = ANY($1) ORDER BY id`, [[checked.id, waiting.id, recent.id]]);
+    expect(rows).toEqual([
+      { user_id: checked.id, status: 'passed', kept: 0, checked: true },
+      { user_id: recent.id, status: 'passed', kept: 2, checked: true },
+    ]);
+    await refreshTrust(db);
+    expect(await trust(checked)).toMatchObject({ level: 'verified', identity: 'passed' });
+    // Nobody ever looked at it, so it can be sent again.
+    expect(await trust(waiting)).toMatchObject({ identity: 'none' });
   });
 
   test('an ID number is saved encrypted, and opened with a reason', async () => {

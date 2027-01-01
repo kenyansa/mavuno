@@ -251,6 +251,26 @@ test('a farmer reports that the buyer did not come', async () => {
   expect((await buyer.call('GET', `/me/lots/${lot?.id}/dispute`)).body).toMatchObject({ dispute: { kind: 'no_show', reason: 'I waited until dark', openedBy: 'farmer' } });
 });
 
+test('a farmer sends an ID number for the badge, and it is never saved with the session', async () => {
+  const farmer = await person('farmer');
+  const phone = farmer.buttons;
+  await phone.dial();
+  expect(await phone.choose('My badge')).toMatch(/^CON My badge: none yet\nNational ID: not sent\nFarm: an agent/);
+  expect(await phone.choose('Send my ID number')).toContain('not your real one. We erase it after 5 years');
+  expect(await phone.type('12345')).toMatch(/^CON That is not 7 to 9 digits/);
+  await phone.type('20000001');
+  expect(await phone.type('20000002')).toMatch(/^CON Those two were not the same/);
+  await phone.type('20000001');
+  expect((await farmer.call('GET', '/me/trust')).body).toMatchObject({ identity: 'none' });
+  expect(await phone.type('20000001')).toMatch(/^END Sent/);
+  expect((await farmer.call('GET', '/me/trust')).body).toMatchObject({ identity: 'pending' });
+  await phone.dial();
+  expect(await phone.choose('My badge')).toMatch(/^END .*\nNational ID: we are checking it/);
+  const { rows } = await owner.query('SELECT step, answers, screen FROM ussd_sessions WHERE user_id = $1', [farmer.id]);
+  expect(JSON.stringify(rows)).not.toMatch(/2000000/);
+  for (const screen of phone.screens) expect(screen.length, screen).toBeLessThanOrEqual(182 + 4);
+});
+
 test('a list that is too long for one screen goes on with 99', async () => {
   const farmer = await person('farmer');
   for (let count = 0; count < 9; count += 1) await addHarvest(owner, { ...maize, farmerId: farmer.id, quantity: 100 + count });
@@ -274,7 +294,7 @@ test('a list that is too long for one screen goes on with 99', async () => {
 test('answers that make no sense are asked again', async () => {
   const { buttons: phone } = await person('farmer');
   await phone.dial();
-  expect(await phone.type('7')).toMatch(/^CON Choose a number from the list\.\nMavuno/);
+  expect(await phone.type('8')).toMatch(/^CON Choose a number from the list\.\nMavuno/);
   await phone.choose('List a harvest', 'Beans');
   // Rule G4.
   await phone.choose('Other');
@@ -323,7 +343,8 @@ test('every sentence fits on one screen, in both languages', () => {
       t.booked('MV-AAAAA', what, '12 Januari, 09:00', name, money), t.collected('MV-AAAAA', 1000),
       withChoice(t.request(what, where, '12 Januari', money), t.requestItems), t.offerPrice(money), t.offerQuantity(1000, 'gunia la kilo 90'),
       withChoice(t.offerReview(what, money), t.offerItems), withChoice(t.listing(what, day, 1000, false), [t.confirmItem, t.withdrawItem]),
-      t.confirmQuantity(1000), withChoice(t.withdrawReview(what), t.withdrawItems), t.confirmDay('12 Januari'), withChoice(t.helpTitle, t.helpItems), withChoice(t.whatProblem, Object.values(t.problems)), ...Object.values(t.errors),
+      t.confirmQuantity(1000), withChoice(t.withdrawReview(what), t.withdrawItems), t.confirmDay('12 Januari'), ...Object.values(t.badgeLevels).flatMap((level) => Object.values(t.badgeIdentity).map((id) => withChoice(t.badge(level, id, t.badgeFarmNo), t.badgeItems))),
+      ...[t.idDiffered, t.idWrong].map((why) => `${why}\n${t.idNumber(10)}\n${t.back}`), withChoice(t.helpTitle, t.helpItems), withChoice(t.whatProblem, Object.values(t.problems)), ...Object.values(t.errors),
       ...Object.values(t).filter((one) => typeof one === 'string'),
     ];
     for (const text of all) expect(text.length, text).toBeLessThanOrEqual(182);

@@ -62,6 +62,7 @@ const schemas = {
   dispute_photos_per_person: count.max(10),
   large_refund_cents: wholeShillings,
   rating_days: count,
+  identity_years: count,
   trusted_bookings: count,
   trusted_reliability_percent: count.max(100),
   support_phone: z.string().regex(/^0[17]\d{8}$/),
