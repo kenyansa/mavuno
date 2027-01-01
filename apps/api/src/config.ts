@@ -12,13 +12,20 @@ const darajaMpesa = z.object({
   DARAJA_TEST_PHONE: z.string().regex(/^254[17]\d{8}$/).default('254708374149'),
 });
 
+/** The same for SMS and Africa's Talking. */
+const fakeSms = z.object({ SMS_PROVIDER: z.literal('fake').default('fake') });
+const africasTalkingSms = z.object({
+  SMS_PROVIDER: z.literal('africastalking'),
+  AFRICASTALKING_API_KEY: z.string().min(1),
+});
+
 const base = z.object({
   DATABASE_URL: z.url(),
   /** 32 random bytes in base64. Every other key is made from it. */
   SECRET_KEY: z.base64().refine((key) => Buffer.from(key, 'base64').length === 32),
   /** Where people open the site. Changes asked for by any other site are refused. */
   WEB_ORIGIN: z.url(),
-  /** Where the fake SMS provider writes. The only provider until phase 4. */
+  /** Where the fake SMS provider writes. */
   FAKE_SMS_FILE: z.string().default('var/sms.jsonl'),
   /** Where the fake M-Pesa keeps what it was asked. */
   FAKE_MPESA_FILE: z.string().default('var/mpesa.jsonl'),
@@ -31,18 +38,17 @@ const base = z.object({
   TRUST_PROXY: z.string().optional(),
 });
 
-const withFake = base.extend(fakeMpesa.shape);
-const withDaraja = base.extend(darajaMpesa.shape);
-
-export type Config = z.infer<typeof withFake> | z.infer<typeof withDaraja>;
+export type Config = z.infer<typeof base> &
+  (z.infer<typeof fakeMpesa> | z.infer<typeof darajaMpesa>) &
+  (z.infer<typeof fakeSms> | z.infer<typeof africasTalkingSms>);
 
 export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  const general = base.safeParse(env);
   // Chosen here, because a union would not say which setting is wrong.
-  const result = (env['MPESA_PROVIDER'] === 'daraja' ? withDaraja : withFake).safeParse(env);
+  const mpesa = (env['MPESA_PROVIDER'] === 'daraja' ? darajaMpesa : fakeMpesa).safeParse(env);
+  const sms = (env['SMS_PROVIDER'] === 'africastalking' ? africasTalkingSms : fakeSms).safeParse(env);
+  if (general.success && mpesa.success && sms.success) return { ...general.data, ...mpesa.data, ...sms.data };
   // Names only: the values are secrets.
-  if (!result.success) {
-    const names = result.error.issues.map((issue) => issue.path.join('.')).join(', ');
-    throw new Error(`Missing or wrong settings: ${names}. See .env.example.`);
-  }
-  return result.data;
+  const issues = [general, mpesa, sms].flatMap((part) => part.error?.issues ?? []);
+  throw new Error(`Missing or wrong settings: ${issues.map((issue) => issue.path.join('.')).join(', ')}. See .env.example.`);
 }

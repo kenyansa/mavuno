@@ -38,6 +38,8 @@ npm run docker:sms   # the newest fake SMS
 npm run docker:stop
 ```
 
+SMS is a fake unless you choose the sandbox of Africa's Talking: put `SMS_PROVIDER=africastalking` and `AFRICASTALKING_API_KEY` in `.env`. Messages then appear in its simulator, never on a real phone.
+
 M-Pesa is a fake unless you choose Safaricom's sandbox: put `MPESA_PROVIDER=daraja` and the `DARAJA_` values from `.env.example` in `.env`. Only the phone in `DARAJA_TEST_PHONE` is ever asked, for KES 1. Payouts and refunds still use the fake.
 
 ## Read more
