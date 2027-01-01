@@ -656,6 +656,7 @@ One farmer's part of an order. It has its own price, state, handover and money.
 | `disputed_at` | timestamptz? | Set when a problem is reported, and kept afterwards |
 | `status` | text | `offered`, `accepted`, `booked`, `completed`, `declined`, `expired`, `cancelled`, `cancelled_by_buyer`, `cancelled_by_farmer`, `disputed`, `refunded`, `split` |
 | `ended_at` | timestamptz? | Contacts disappear 30 days later |
+| `broken_by` | text? | `buyer`, `farmer` or `both`: who did not keep to the agreement. Empty when all went well, or for a flood that was reported early |
 
 - **Not from yourself:** `CHECK (buyer_id <> farmer_id)`. A check sees only its own row, which is why both IDs are copied here. The two-column foreign keys keep the copies true.
 - **Unique:** (`order_id`, `listing_id`), also the index for "lots in this order".
@@ -906,13 +907,18 @@ What each side says about the other after a lot ends.
 | Column | Type | Notes |
 |---|---|---|
 | `id` | uuid | **PK** |
-| `lot_id` | uuid | **FK** → `lots` |
-| `rater_id`, `rated_id` | uuid | **FK** → `users`; must be different people |
+| `lot_id` | uuid | Part of the key below |
+| `buyer_id`, `farmer_id` | uuid | **FK** (`lot_id`, `buyer_id`, `farmer_id`) → `lots`: really the two sides of that lot |
+| `rater_id`, `rated_id` | uuid | A check: one of those two rates the other |
 | `score` | smallint | 1 to 5 |
-| `comment` | text? | |
+| `comment` | text? | Only the person it is about can read it |
 
 - **Unique:** (`lot_id`, `rater_id`): one rating per person per lot.
-- **Index:** `rated_id`, for a profile's average.
+- **Index:** `rated_id`, for a person's average.
+- Rows are never changed or deleted. A rating that could be changed could be traded for a better one.
+
+### `shown_ratings` and `user_records` *(added)*
+Two **views**. `shown_ratings` has only the ratings that both sides have given, or that are more than 7 days old, so that nobody rates in revenge. `user_records` has one row for each person: bookings `kept` and `broken`, how many ratings, and their `average`. Everyone may see those numbers.
 
 ### `strikes`
 A breach that a person confirmed.
@@ -1211,7 +1217,7 @@ WHERE orders.reference = 'MV-7K3Q9';
 
 ## 11. Which phase creates what
 
-Built so far: everything in phases 0 to 4, and disputes from phase 5.
+Built so far: everything in phases 0 to 4, and disputes and ratings from phase 5.
 
 | Phase | Tables |
 |---|---|
@@ -1794,6 +1800,27 @@ SELECT id FROM disputes WHERE status = 'decided' AND appeal_until <= now();
 ```
 
 Until then the deposit stays in `deposits_held`, and the ledger needs no corrections.
+
+### Trust: what one row cannot say alone
+
+**47. A row that exists but may not be seen yet.** A rating is saved at once, and shown only when the other side has rated too. Nothing in the row itself says which it is: the answer is in **another** row, and changes without this one being touched.
+
+```sql
+SELECT lot_id, score FROM ratings;
+SELECT lot_id, score FROM shown_ratings;
+```
+
+Rate one booking from one side and run both. The second is empty until the other side has rated, or 7 days are over. A column `is_visible` would need something to switch it on at the right moment, and it could be forgotten. A view asks the question again each time.
+
+**48. Say whose fault it was, once.** How reliable is a farmer? You could work it out from `status`, but a cancelled booking may be a flood or a broken promise, and only the moment of cancelling knows which. So that moment writes it down in `broken_by`, and everything later only counts:
+
+```sql
+SELECT users.name, kept, broken, average
+FROM user_records JOIN users ON users.id = user_id
+WHERE kept + broken > 0 ORDER BY broken DESC;
+```
+
+`kept` and `broken` themselves are **not** stored, like the total of an order. Store what happened, and work out what it adds up to.
 
 ### Check yourself
 

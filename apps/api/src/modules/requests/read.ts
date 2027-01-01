@@ -52,8 +52,8 @@ async function readMine(db: Db, which: SQL | undefined): Promise<MyRequest[]> {
       own.flatMap((offer) => {
         const listing = listings.get(offer.listingId);
         if (!listing || listing.tooFar || listing.quantityFree < offer.quantity) return [];
-        const { unitGrams, place, distanceKm, harvestFrom, lastPickupDate, trustLevel } = listing;
-        return [{ ...offerIn(offer, sold.get(offer.listingId)), unitGrams, place, distanceKm, harvestFrom, lastPickupDate, trustLevel }];
+        const { unitGrams, place, distanceKm, harvestFrom, lastPickupDate, trustLevel, record } = listing;
+        return [{ ...offerIn(offer, sold.get(offer.listingId)), unitGrams, place, distanceKm, harvestFrom, lastPickupDate, trustLevel, record }];
       }),
     );
   }

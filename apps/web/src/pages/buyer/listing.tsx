@@ -9,6 +9,7 @@ import { Failure, Field, focusFirstError, inputStyle, Submit, typedIn } from '..
 import { useDay, useDistance, useName } from '../../parts/names.ts';
 import { orderLink } from '../../parts/order-link.ts';
 import { Page } from '../../parts/page.tsx';
+import { useRecord } from '../../parts/record.tsx';
 import { NotFound } from '../not-found.tsx';
 
 /** One harvest, as a buyer sees it. */
@@ -31,6 +32,7 @@ function Details({ listing }: { listing: ListingPage }) {
   const { product, variety, unit } = listing.names;
   const free = `${listing.quantityFree.toLocaleString('en-KE')} × ${name(unit)}`;
   const distance = useDistance();
+  const record = useRecord();
   const away = listing.distanceKm === null ? '' : `. ${distance(listing.distanceKm)}`;
   const facts: Fact[] = [
     ...(variety ? [[t('harvest.variety'), listing.varietyNote ?? name(variety)] satisfies Fact] : []),
@@ -42,6 +44,7 @@ function Details({ listing }: { listing: ListingPage }) {
     [t('harvest.lastDay'), day(listing.lastPickupDate)],
     [t('listing.place'), t('listing.placeValue', listing.place) + away],
     [t('listing.farmer'), t(`listing.trust.${listing.trustLevel}`) + (listing.farmVerified ? `. ${t('listing.farmVerified')}` : '')],
+    [t('record.title'), record(listing.record)],
     ...(listing.notes ? [[t('harvest.notes'), listing.notes] satisfies Fact] : []),
   ];
   return (

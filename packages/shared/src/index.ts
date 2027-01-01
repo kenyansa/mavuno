@@ -12,3 +12,4 @@ export * from './places.ts';
 export * from './roles.ts';
 export * from './search.ts';
 export * from './requests.ts';
+export * from './trust.ts';

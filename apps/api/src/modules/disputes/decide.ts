@@ -1,4 +1,4 @@
-import { shareOut, type DecideDispute, type DisputedLot } from '@mavuno/shared';
+import { brokenBy, shareOut, type DecideDispute, type DisputedLot } from '@mavuno/shared';
 import { and, desc, eq, isNull, lte, sql } from 'drizzle-orm';
 import type { Keys } from '../../lib/crypto.ts';
 import type { Db } from '../../lib/db.ts';
@@ -92,7 +92,7 @@ async function takeEffect(tx: Db, keys: Keys, staffId: string, dispute: DisputeR
 
 async function close(tx: Db, actorId: string | null, dispute: DisputeRow, decision: DecisionRow): Promise<void> {
   await moveDispute(tx, dispute, { actorId, to: 'closed' });
-  await settleLot(tx, dispute.lotId, decision);
+  await settleLot(tx, dispute.lotId, { ...decision, brokenBy: brokenBy(dispute.kind, decision.outcome) });
 }
 
 /** The decision that counts: the newest that was not sent back. */

@@ -83,6 +83,32 @@ test('a buyer orders, the farmer accepts, the buyer pays, and they meet', async 
   await expect(farmer.getByText('Collected', { exact: true })).toBeVisible();
   await expect(page.getByText('Collected: 10')).toBeVisible({ timeout: 15_000 });
 
+  // They rate each other. Neither sees it before both have.
+  await page.getByRole('button', { name: 'Rate the farmer' }).click();
+  await page.getByRole('button', { name: 'Send my rating' }).click();
+  await expect(page.getByText('Choose one.')).toBeVisible();
+  await page.getByLabel('Anything to tell them?').fill('Call me on 0712 345 678');
+  await page.getByLabel('Good', { exact: true }).check();
+  await page.getByRole('button', { name: 'Send my rating' }).click();
+  await expect(page.getByText(/^Leave out phone numbers/)).toBeVisible();
+  await expectAccessible(page);
+  await page.getByLabel('Anything to tell them?').fill('Sweet mangoes, well packed');
+  await page.getByRole('button', { name: 'Send my rating' }).click();
+  await expect(page.getByRole('button', { name: 'Rate the farmer' })).toHaveCount(0);
+  await farmer.goto('/ratings');
+  await expect(farmer.getByText('Kept 1 of 1 booking.')).toBeVisible();
+  await expect(farmer.getByText('Sweet mangoes')).toHaveCount(0);
+  await farmer.goto('/bookings');
+  await farmer.getByRole('button', { name: 'Rate the buyer' }).click();
+  await farmer.getByLabel('Very good').check();
+  await farmer.getByRole('button', { name: 'Send my rating' }).click();
+  await expect(farmer.getByRole('button', { name: 'Rate the buyer' })).toHaveCount(0);
+  await farmer.goto('/account');
+  await farmer.getByRole('link', { name: 'My ratings' }).click();
+  await expect(farmer.getByText('Sweet mangoes, well packed')).toBeVisible();
+  await expect(farmer.getByText('Kept 1 of 1 booking. Rated 4.0 of 5, by 1 person.')).toBeVisible();
+  await expectAccessible(farmer);
+
   await farmer.goto('/account');
   await farmer.getByRole('link', { name: 'My deposits' }).click();
   await expect(farmer.getByText('KES 1,200')).toBeVisible();

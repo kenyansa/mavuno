@@ -3,6 +3,7 @@ import { daySchema } from './dates.ts';
 import { MAX_QUANTITY, namesSchema } from './listings.ts';
 import type { Cents } from './money.ts';
 import { pointSchema, wardIdSchema, wardPlaceSchema } from './places.ts';
+import { recordSchema } from './trust.ts';
 
 export const LOT_STATUSES = [
   'offered', 'accepted', 'booked', 'completed', 'declined', 'expired', 'cancelled',
@@ -105,6 +106,7 @@ export const reduceLotSchema = z.object({ quantity });
 /** Some of these are nobody's fault, and bring no strike when they are reported early. */
 export const FARMER_REASONS = ['drought', 'flood', 'pests', 'illness', 'roads', 'other'] as const;
 export type FarmerReason = (typeof FARMER_REASONS)[number];
+export const isHonest = (reason: FarmerReason): boolean => reason !== 'other';
 export const farmerCancelSchema = z.object({ reason: z.enum(FARMER_REASONS) });
 /** Whether the buyer was told that the deposit goes back. If that has changed since, they must look again. */
 export const buyerCancelSchema = z.object({ refund: z.boolean() });
@@ -149,6 +151,10 @@ export const lotSchema = z.object({
   reportFrom: time,
   /** Whether there is or was a dispute about it. */
   hasProblem: z.boolean(),
+  /** How the other side has kept to what they agreed before. */
+  record: recordSchema,
+  /** Until when the reader can rate the other side. Empty when they cannot, or already have. */
+  rateUntil: time.nullable(),
   contact: contactSchema.nullable(),
 });
 export type Lot = z.infer<typeof lotSchema>;

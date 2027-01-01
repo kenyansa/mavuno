@@ -8,7 +8,7 @@ import { receiverOf, tell } from '../accounts/index.ts';
 import { closeIfSoldOut, describeListings } from '../listings/index.ts';
 import { payBack, payFarmer } from '../payments/index.ts';
 import { lockOrder, moveLot, promisedPickups } from './lots.ts';
-import { lots, orders } from './tables.ts';
+import { lots, orders, type BrokenBy } from './tables.ts';
 import { soldIn } from './tell.ts';
 
 // What disputes need from orders. They never touch a lot themselves.
@@ -56,16 +56,18 @@ export async function freezeLot(tx: Db, actorId: string | null, lotId: string) {
 interface Settlement {
   outcome: Outcome;
   farmerShareCents: number;
+  /** Who did not keep to the agreement, as far as anyone can tell. */
+  brokenBy: BrokenBy;
   decidedBy: string;
   checkedBy: string | null;
 }
 /** Ends a disputed lot, and sends each side its part of the money. */
-export async function settleLot(tx: Db, lotId: string, { outcome, farmerShareCents, decidedBy, checkedBy }: Settlement): Promise<void> {
+export async function settleLot(tx: Db, lotId: string, { outcome, farmerShareCents, brokenBy, decidedBy, checkedBy }: Settlement): Promise<void> {
   const { order, lot } = await lockLot(tx, lotId);
   if (lot.status !== 'disputed') throw new Refusal(409, 'lot_changed');
   const { farmerCents, depositBack, feeBack } = shareOut(lot, farmerShareCents);
   if (depositBack < 0) throw new Error('More for the farmer than the deposit');
-  await moveLot(tx, lot, { actorId: decidedBy, to: outcome, details: { farmerCents, depositBack, feeBack } });
+  await moveLot(tx, lot, { actorId: decidedBy, to: outcome, change: { brokenBy }, details: { farmerCents, depositBack, feeBack } });
   if (farmerCents) await payFarmer(tx, { id: lotId, depositCents: farmerCents }, await receiverOf(tx, lot.farmerId));
   await payBack(tx, {
     orderId: order.id, lotId, depositCents: depositBack, feeCents: feeBack, reason: 'dispute', requestedBy: decidedBy, approvedBy: checkedBy,

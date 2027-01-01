@@ -7,6 +7,8 @@ import { Failure } from '../../parts/form.tsx';
 import { useClock, useName } from '../../parts/names.ts';
 import { Page } from '../../parts/page.tsx';
 import { ProblemLink } from '../../parts/problem-link.tsx';
+import { RateLink } from '../../parts/rate.tsx';
+import { useRecord } from '../../parts/record.tsx';
 import { ManageBooking } from './manage-booking.tsx';
 
 /** What buyers want from this farmer. Those that wait for an answer come first. */
@@ -44,6 +46,7 @@ function Row({ booking }: { booking: Booking }) {
   const { t } = useTranslation();
   const name = useName();
   const clock = useClock();
+  const record = useRecord();
   return (
     <li className="py-4">
       <h3 className="font-semibold">{name(booking.names.product)}</h3>
@@ -54,6 +57,7 @@ function Row({ booking }: { booking: Booking }) {
       <p>
         {t('order.pickup')}: {clock(booking.pickupAt)}
       </p>
+      <p className="text-base text-soft">{t('booking.yourBuyer')}: {record(booking.record)}</p>
       {booking.status === 'offered' ? (
         <Answer booking={booking} />
       ) : (
@@ -63,6 +67,7 @@ function Row({ booking }: { booking: Booking }) {
       {booking.contact && <ContactCard contact={booking.contact} title={t('booking.yourBuyer')} />}
       {booking.status === 'booked' && <p>{t('booking.bookedNote', { amount: formatCents(booking.balanceCents) })}</p>}
       <ProblemLink lot={booking} />
+      <RateLink lot={booking} other="buyer" />
       {booking.status === 'booked' && <ManageBooking booking={booking} />}
       {booking.status === 'accepted' && (
         <p>

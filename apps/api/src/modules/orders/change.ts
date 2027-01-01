@@ -1,4 +1,4 @@
-import { pickupTime, type FarmerReason, type Pickup } from '@mavuno/shared';
+import { isHonest, pickupTime, type FarmerReason, type Pickup } from '@mavuno/shared';
 import { and, eq } from 'drizzle-orm';
 import type { Keys } from '../../lib/crypto.ts';
 import type { Db } from '../../lib/db.ts';
@@ -36,7 +36,7 @@ export async function cancelBooked(db: Db, keys: Keys, buyerId: string, orderId:
     const { order, lots: all } = await ownOrder(tx, buyerId, orderId);
     const lot = booked(all.find((one) => one.id === lotId));
     if ((await isFree(tx, lot)) !== refund) throw new Refusal(409, 'lot_changed');
-    await moveLot(tx, lot, { actorId: buyerId, to: 'cancelled_by_buyer', details: { early: refund } });
+    await moveLot(tx, lot, { actorId: buyerId, to: 'cancelled_by_buyer', change: { brokenBy: refund ? null : 'buyer' }, details: { early: refund } });
     await releaseBooked(tx, lot.listingId, lot.quantity);
     if (refund) await payBack(tx, { orderId, lotId, depositCents: lot.depositCents, feeCents: 0, reason: 'buyer_cancelled' });
     else await payFarmer(tx, lot, await receiverOf(tx, lot.farmerId));
@@ -51,8 +51,9 @@ export async function cancelByFarmer(db: Db, keys: Keys, farmerId: string, id: s
   await db.transaction(async (tx) => {
     const { order, lot: found } = await ownLot(tx, farmerId, id);
     const lot = booked(found);
-    // The reason decides later whether this counts against the farmer: a drought does not.
-    await moveLot(tx, lot, { actorId: farmerId, to: 'cancelled_by_farmer', reason });
+    // A drought or a flood is nobody's fault, as long as the buyer hears of it in time.
+    const brokenBy = isHonest(reason) && (await isFree(tx, lot)) ? null : 'farmer';
+    await moveLot(tx, lot, { actorId: farmerId, to: 'cancelled_by_farmer', reason, change: { brokenBy } });
     await lowerBooked(tx, lot.listingId, lot.quantity);
     await closeIfSoldOut(tx, promisedPickups, lot.listingId);
     const { depositCents, feeCents } = lot;

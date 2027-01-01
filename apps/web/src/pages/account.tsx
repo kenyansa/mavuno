@@ -45,6 +45,7 @@ export function Account() {
                 { to: '/farms', text: t('farm.list') },
               ] : []),
           ...(me.roles.includes('buyer') ? [{ to: '/orders', text: t('order.list') }, { to: '/requests', text: t('request.list') }] : []),
+          { to: '/ratings', text: t('rate.mine') },
           { to: '/search', text: t('search.title') },
           { to: '/products', text: t('nav.products') },
         ];

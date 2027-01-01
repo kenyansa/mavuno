@@ -1,4 +1,4 @@
-import { orderStage, valueOf, type Booking, type Lot, type MoneyAttention, type Order, type OrderTerms, type Payout } from '@mavuno/shared';
+import { NO_RECORD, orderStage, valueOf, type Booking, type Lot, type MoneyAttention, type Order, type OrderTerms, type Payout } from '@mavuno/shared';
 import { and, asc, desc, eq, getTableColumns, gte, inArray } from 'drizzle-orm';
 import type { Keys } from '../../lib/crypto.ts';
 import type { Db } from '../../lib/db.ts';
@@ -8,6 +8,7 @@ import { readSettings } from '../admin/index.ts';
 import { describeListings } from '../listings/index.ts';
 import { latestPayments, moneyAttention, payoutsOf } from '../payments/index.ts';
 import { farmPins, farmPlaces } from '../places/index.ts';
+import { openRatings, recordsOf } from '../trust/index.ts';
 import { freeUntil } from './change.ts';
 import { handoverCode } from './code.ts';
 import { lots, orders, type LotRow, type OrderRow } from './tables.ts';
@@ -22,6 +23,9 @@ async function describeLots<Row extends LotRow>(db: Db, rows: Row[], reader: 'bu
   const { contact_days: days, free_change_hours: free, report_hours_before: early } = await readSettings(
     db, 'contact_days', 'free_change_hours', 'report_hours_before',
   );
+  const others = rows.map((row) => (reader === 'buyer' ? row.farmerId : row.buyerId));
+  const records = await recordsOf(db, others);
+  const rateUntil = await openRatings(db, reader, rows);
   const met = rows.filter((row) => mayMeet(row, days));
   const people = await peopleIn(db, met.map((row) => (reader === 'buyer' ? row.farmerId : row.buyerId)));
   const listings = await describeListings(db, rows.map((row) => row.listingId));
@@ -53,6 +57,8 @@ async function describeLots<Row extends LotRow>(db: Db, rows: Row[], reader: 'bu
       respondBy: row.respondBy.toISOString(),
       reportFrom: freeUntil(row, early).toISOString(),
       hasProblem: row.disputedAt !== null,
+      record: records.get(reader === 'buyer' ? row.farmerId : row.buyerId) ?? NO_RECORD,
+      rateUntil: rateUntil.get(row.id)?.toISOString() ?? null,
       contact: other ? { ...other, pin: pins?.get(listing.farmId) ?? null } : null,
     };
     return { row, lot };
@@ -123,15 +129,20 @@ export async function myBookings(db: Db, farmerId: string): Promise<Booking[]> {
   }));
 }
 
-/** The deposits that went to a farmer, or are on their way. */
-export async function myEarnings(db: Db, farmerId: string): Promise<Payout[]> {
-  const paid = await payoutsOf(db, farmerId);
+/** What people call the orders of these lots. */
+export async function referencesOf(db: Db, lotIds: string[]): Promise<Map<string, string>> {
   const rows = await db
     .select({ id: lots.id, reference: orders.reference })
     .from(lots)
     .innerJoin(orders, eq(orders.id, lots.orderId))
-    .where(inArray(lots.id, paid.map((one) => one.lotId)));
-  const references = new Map(rows.map((row) => [row.id, row.reference]));
+    .where(inArray(lots.id, lotIds));
+  return new Map(rows.map((row) => [row.id, row.reference]));
+}
+
+/** The deposits that went to a farmer, or are on their way. */
+export async function myEarnings(db: Db, farmerId: string): Promise<Payout[]> {
+  const paid = await payoutsOf(db, farmerId);
+  const references = await referencesOf(db, paid.map((one) => one.lotId));
   return paid.map(({ lotId, ...payout }) => ({ ...payout, reference: references.get(lotId) ?? '' }));
 }
 
