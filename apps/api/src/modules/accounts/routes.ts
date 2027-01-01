@@ -24,7 +24,7 @@ import { signedIn } from '../../lib/access.ts';
 import { askForAuthenticator, checkAuthenticator } from './authenticator.ts';
 import { checkCode, sendCode, useCode } from './codes.ts';
 import { readPass, writePass } from './pass.ts';
-import { register } from './register.ts';
+import { provePhone, register } from './register.ts';
 import { endSession, findSession, maySignIn, startSession, type NewSession } from './sessions.ts';
 import { users } from './tables.ts';
 
@@ -72,6 +72,7 @@ export const accountRoutes: FastifyPluginAsyncZod<Options> = async (app, { db, k
         const user = rows[0];
         if (!user) return { status: 'new' as const };
         if (!user.allowed) throw new Refusal(403, 'account_blocked');
+        await provePhone(tx, user.id);
         if (STAFF_ROLES.some((role) => user.roles.includes(role))) {
           return { status: 'authenticator' as const, userId: user.id, setupUri: await askForAuthenticator(tx, keys, user) };
         }

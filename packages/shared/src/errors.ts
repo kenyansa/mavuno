@@ -58,6 +58,8 @@ export const ERROR_CODES = [
   'appeal_closed',
   'too_many_reports',
   'already_reported',
+  'already_sent',
+  'not_your_county',
   'authenticator_wrong',
   'authenticator_expired',
 ] as const;

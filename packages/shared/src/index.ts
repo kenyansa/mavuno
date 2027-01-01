@@ -1,4 +1,5 @@
 export * from './accounts.ts';
+export * from './agents.ts';
 export * from './catalogue.ts';
 export * from './conduct.ts';
 export * from './contacts.ts';

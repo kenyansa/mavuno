@@ -29,4 +29,5 @@ export const farms = pgTable('farms', {
   wardId: smallint('ward_id').notNull(),
   name: text(),
   verifiedAt: time('verified_at'),
+  createdAt: time('created_at').notNull(),
 });

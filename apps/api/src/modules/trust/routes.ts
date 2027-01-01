@@ -1,6 +1,7 @@
 import {
-  appealSchema, conductQueueSchema, decideAppealSchema, giveStrikeSchema, handleSchema, myRatingsSchema, myStandingSchema, personDetailsSchema, personSchema,
-  rateSchema, reviewStrikeSchema, sendReportSchema, SIDES, whySchema,
+  appealSchema, checkIdentitySchema, conductQueueSchema, decideAppealSchema, giveStrikeSchema, handleSchema, identityDetailsSchema,
+  identityQueueSchema, myRatingsSchema, myStandingSchema, myTrustSchema, personDetailsSchema, personSchema,
+  rateSchema, reviewStrikeSchema, sendIdentitySchema, sendReportSchema, SIDES, whySchema,
 } from '@mavuno/shared';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -10,6 +11,7 @@ import type { Db } from '../../lib/db.ts';
 import { Refusal } from '../../lib/errors.ts';
 import { openDetails } from '../accounts/index.ts';
 import { handleFlag } from './flags.ts';
+import { checkIdentity, identityQueue, myTrust, openIdentity, sendIdentity } from './identity.ts';
 import { conductQueue, personPage } from './people.ts';
 import { myRatings, rate, type Lots } from './ratings.ts';
 import { handleReport, sendReport } from './reports.ts';
@@ -47,6 +49,24 @@ export const trustRoutes: FastifyPluginAsyncZod<{ db: Db; keys: Keys; lots: Lots
 
   app.post('/me/reports', { config: sidesAlways, schema: { body: sendReportSchema, response: done } }, async (request, reply) => {
     await sendReport(db, keys, lots, signedIn(request.user).id, request.body);
+    return reply.status(204).send(null);
+  });
+
+  app.get('/me/trust', { config: sides, schema: { response: { 200: myTrustSchema } } }, (request) => myTrust(db, signedIn(request.user).id));
+
+  app.post('/me/identity', { config: sides, schema: { body: sendIdentitySchema, response: done } }, async (request, reply) => {
+    await sendIdentity(db, keys, signedIn(request.user).id, request.body.idNumber);
+    return reply.status(204).send(null);
+  });
+
+  app.get('/admin/identity', { config: staff, schema: { response: { 200: identityQueueSchema } } }, () => identityQueue(db));
+
+  app.post('/admin/identity/:id/details', { config: staff, schema: { params, body: whySchema, response: { 200: identityDetailsSchema } } }, (request) =>
+    openIdentity(db, keys, signedIn(request.user).id, request.params.id, request.body.reason),
+  );
+
+  app.post('/admin/identity/:id', { config: staff, schema: { params, body: checkIdentitySchema, response: done } }, async (request, reply) => {
+    await checkIdentity(db, signedIn(request.user).id, request.params.id, request.body.passed);
     return reply.status(204).send(null);
   });
 

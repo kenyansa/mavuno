@@ -5,6 +5,14 @@ import { audit } from '../audit/index.ts';
 
 export type StaffRole = (typeof STAFF_ROLES)[number];
 
+/** Our people who do this kind of work. */
+export async function staffWithRole(db: Db, role: StaffRole): Promise<{ id: string; name: string }[]> {
+  const { rows } = await db.execute<{ id: string; name: string }>(sql`
+    SELECT users.id, users.name FROM users JOIN user_roles ON user_id = users.id
+    WHERE role = ${role} AND status <> 'deleted' ORDER BY users.name, users.id`);
+  return rows;
+}
+
 /** Adds a member of staff. They set up their authenticator app when they first sign in. */
 export async function addStaff(
   db: Db,

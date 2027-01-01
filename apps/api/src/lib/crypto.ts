@@ -9,6 +9,8 @@ export interface Keys {
   passes: Buffer;
   /** Makes the codes that buyers give to farmers. */
   handover: Buffer;
+  /** Hashes ID numbers, so that the same one twice is noticed without reading it. */
+  identity: Buffer;
   /** Makes the secret part of the address that M-Pesa calls. */
   callbacks: Buffer;
 }
@@ -18,7 +20,7 @@ export function deriveKeys(secret: string): Keys {
   const derive = (use: string) => Buffer.from(hkdfSync('sha256', Buffer.from(secret, 'base64'), '', `mavuno ${use}`, 32));
   return {
     codes: derive('codes'), data: derive('data'), passes: derive('passes'),
-    handover: derive('handover'), callbacks: derive('callbacks'),
+    handover: derive('handover'), callbacks: derive('callbacks'), identity: derive('identity'),
   };
 }
 
