@@ -37,12 +37,12 @@ function Details({ trust }: { trust: MyTrust }) {
       <FactList facts={facts} />
       <p>{t('badge.trusted', trust.needs)}</p>
       {trust.farmVerified === false && <p className="mt-2"><Link to="/farms" className="font-semibold text-leaf underline underline-offset-4">{t('farm.list')}</Link></p>}
-      {(trust.identity === 'none' || trust.identity === 'failed') && <SendIdentity />}
+      {(trust.identity === 'none' || trust.identity === 'failed') && <SendIdentity keepYears={trust.keepYears} />}
     </>
   );
 }
 
-function SendIdentity() {
+function SendIdentity({ keepYears }: { keepYears: number }) {
   const { t } = useTranslation();
   const queries = useQueryClient();
   const [wrong, setWrong] = useState(false);
@@ -61,7 +61,7 @@ function SendIdentity() {
       }}
     >
       <p className="mt-8 rounded-md border-2 border-alert bg-white px-4 py-3 font-semibold">{t('badge.demo')}</p>
-      <Field label={t('badge.number')} hint={t('badge.numberHint')} error={wrong ? t('badge.numberWrong') : undefined}>
+      <Field label={t('badge.number')} hint={t('badge.numberHint', { years: keepYears })} error={wrong ? t('badge.numberWrong') : undefined}>
         {(props) => <input {...props} name="idNumber" inputMode="numeric" autoComplete="off" maxLength={9} className={inputStyle} />}
       </Field>
       <Failure error={send.error} />

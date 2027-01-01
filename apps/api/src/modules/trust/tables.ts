@@ -90,11 +90,12 @@ export type ReportRow = typeof reports.$inferSelect;
 export const identityChecks = pgTable('identity_checks', {
   id: uuid().primaryKey().default(sql`uuidv7()`),
   userId: uuid('user_id').notNull(),
-  idNumberEncrypted: bytea('id_number_encrypted').notNull(),
-  idNumberHash: bytea('id_number_hash').notNull(),
+  idNumberEncrypted: bytea('id_number_encrypted'),
+  idNumberHash: bytea('id_number_hash'),
   status: text({ enum: ['pending', 'passed', 'failed'] }).notNull().default('pending'),
   checkedBy: uuid('checked_by'),
   checkedAt: time('checked_at'),
+  erasedAt: time('erased_at'),
   createdAt: time('created_at').notNull().default(sql`now()`),
 });
 

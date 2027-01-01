@@ -1,5 +1,5 @@
 import { NO_RECORD, type identityDetailsSchema, type identityQueueSchema, type MyTrust } from '@mavuno/shared';
-import { and, asc, desc, eq, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull, lt, ne, sql } from 'drizzle-orm';
 import type { z } from 'zod';
 import { decrypt, encrypt, hmac, type Keys } from '../../lib/crypto.ts';
 import type { Db } from '../../lib/db.ts';
@@ -55,7 +55,7 @@ export async function openIdentity(db: Db, keys: Keys, staffId: string, id: stri
   return db.transaction(async (tx) => {
     const [check] = await tx.select().from(identityChecks).where(and(eq(identityChecks.id, id), eq(identityChecks.status, 'pending')));
     const person = check && (await peopleIn(tx, [check.userId])).get(check.userId);
-    if (!check || !person) throw new Refusal(404, 'not_found');
+    if (!check?.idNumberEncrypted || !person) throw new Refusal(404, 'not_found');
     await audit(tx, { actorId: staffId, action: 'identity.opened', entityType: 'identity_check', entityId: id, reason });
     return { name: person.name, idNumber: String(decrypt(keys.data, check.idNumberEncrypted)) };
   });
@@ -75,16 +75,35 @@ export async function checkIdentity(db: Db, staffId: string, id: string, passed:
   });
 }
 
+/** Erases ID numbers some years after they were sent. Nobody loses a badge by it. Gives how many. */
+export async function eraseOldIdentities(db: Db): Promise<number> {
+  return db.transaction(async (tx) => {
+    const { identity_years: years } = await readSettings(tx, 'identity_years');
+    const isOld = lt(identityChecks.createdAt, sql`now() - make_interval(years => ${years})`);
+    const erased = [
+      ...(await tx.delete(identityChecks).where(and(isOld, eq(identityChecks.status, 'pending'))).returning({ id: identityChecks.id })),
+      ...(await tx
+        .update(identityChecks)
+        .set({ idNumberEncrypted: null, idNumberHash: null, erasedAt: sql`now()` })
+        .where(and(isOld, ne(identityChecks.status, 'pending'), isNull(identityChecks.erasedAt)))
+        .returning({ id: identityChecks.id })),
+    ];
+    for (const { id } of erased) await audit(tx, { actorId: null, action: 'identity.erased', entityType: 'identity_check', entityId: id });
+    return erased.length;
+  });
+}
+
 /** How far someone is on the way to a badge. */
 export async function myTrust(db: Db, userId: string): Promise<MyTrust> {
   const { trustLevel, roles } = await findTrader(db, userId);
   const [check] = await db.select({ status: identityChecks.status }).from(identityChecks).where(eq(identityChecks.userId, userId)).orderBy(desc(identityChecks.id)).limit(1);
-  const needs = await readSettings(db, 'trusted_bookings', 'trusted_reliability_percent');
+  const needs = await readSettings(db, 'trusted_bookings', 'trusted_reliability_percent', 'identity_years');
   return {
     level: trustLevel,
     identity: check?.status ?? 'none',
     farmVerified: roles.includes('farmer') ? (await ownFarms(db, userId)).some((farm) => farm.verified) : null,
     record: (await recordsOf(db, [userId])).get(userId) ?? NO_RECORD,
     needs: { bookings: needs.trusted_bookings, percent: needs.trusted_reliability_percent },
+    keepYears: needs.identity_years,
   };
 }

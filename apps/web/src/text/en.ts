@@ -617,7 +617,7 @@ export const en = {
     trusted: 'To be trusted, you need a badge and {{bookings}} bookings that went as agreed. That must be at least {{percent}}% of all your bookings.',
     demo: 'This is a demo. Do not enter your real ID number. Make one up, such as 10000000.',
     number: 'ID number',
-    numberHint: '7 to 9 digits. Only our support can read it, to check it.',
+    numberHint: '7 to 9 digits. Only our support can read it, to check it. We erase it after {{years}} years.',
     numberWrong: 'Enter 7 to 9 digits.',
     send: 'Send it',
   },

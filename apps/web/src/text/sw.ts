@@ -619,7 +619,7 @@ export const sw: Words = {
     trusted: 'Ili kuwa wa kuaminika, unahitaji beji na oda {{bookings}} zilizoenda kama mlivyokubaliana. Lazima ziwe angalau asilimia {{percent}} ya oda zako zote.',
     demo: 'Hii ni ya majaribio. Usiweke nambari yako halisi ya kitambulisho. Tunga moja, kama 10000000.',
     number: 'Nambari ya kitambulisho',
-    numberHint: 'Tarakimu 7 hadi 9. Ni wahudumu wetu tu wanaoweza kuisoma, ili kuikagua.',
+    numberHint: 'Tarakimu 7 hadi 9. Ni wahudumu wetu tu wanaoweza kuisoma, ili kuikagua. Tutaifuta baada ya miaka {{years}}.',
     numberWrong: 'Weka tarakimu 7 hadi 9.',
     send: 'Tuma',
   },
