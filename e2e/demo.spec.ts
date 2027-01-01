@@ -41,7 +41,9 @@ test('a visitor follows the whole story, without a phone', async ({ page }) => {
   await expect(page.getByText('Farmer: Wanjiru Mfano')).toBeVisible();
 
   await page.getByRole('link', { name: 'Back to the story' }).click();
-  const code = (await page.getByText(/^\d{6}$/).textContent()) ?? '';
+  // The page of the order shows three codes, one for each farmer. The story shows the one for Wanjiru.
+  const step = page.getByRole('listitem').filter({ hasText: 'They meet at the farm' });
+  const code = (await step.getByText(/^\d{6}$/).textContent()) ?? '';
   await expectAccessible(page);
   await goOnAs(page, 'Wanjiru');
   await page.getByRole('button', { name: 'The buyer is here: finish the pickup' }).click();
