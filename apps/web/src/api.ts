@@ -10,6 +10,7 @@ import {
   moneyAttentionSchema,
   myDisputeSchema,
   myListingSchema,
+  myRatingsSchema,
   myRequestSchema,
   nearbyRequestSchema,
   orderSchema,
@@ -39,6 +40,7 @@ import {
   type Order,
   type Pickup,
   type PlaceOrder,
+  type Rate,
   type RegisterInput,
   type ReportProblem,
   type SaveFarm,
@@ -128,6 +130,7 @@ export const api = {
   addProblemPhoto: (lotId: string, photo: Blob) => sendPhoto(`/me/lots/${lotId}/dispute/photos`, photo),
   decideDispute: (id: string, input: DecideDispute) => call(z.null(), 'POST', `/admin/disputes/${id}/decision`, input),
   checkDecision: (id: string, approve: boolean) => call(z.null(), 'POST', `/admin/disputes/${id}/check`, { approve }),
+  rate: (lotId: string, input: Rate) => call(z.null(), 'POST', `/me/lots/${lotId}/rating`, input),
   postRequest: (input: SaveRequest) => call(z.object({ id: z.string() }), 'POST', '/me/requests', input),
   withdrawRequest: (id: string) => call(z.null(), 'POST', `/me/requests/${id}/withdraw`),
   acceptOffers: (id: string, input: AcceptOffers) => call(z.object({ id: z.string() }), 'POST', `/me/requests/${id}/accept`, input),
@@ -228,6 +231,7 @@ export const earningsQuery = queryOptions({
 });
 export const myDisputeQuery = (lotId: string) =>
   queryOptions({ queryKey: ['dispute', lotId], queryFn: () => call(myDisputeSchema, 'GET', `/me/lots/${lotId}/dispute`), staleTime: 0 });
+export const myRatingsQuery = queryOptions({ queryKey: ['ratings'], queryFn: () => call(myRatingsSchema, 'GET', '/me/ratings'), staleTime: 0 });
 export const disputesQuery = queryOptions({ queryKey: ['admin', 'disputes'], queryFn: () => call(disputeQueueSchema, 'GET', '/admin/disputes'), staleTime: 0 });
 export const staffDisputeQuery = (id: string) =>
   queryOptions({ queryKey: [...disputesQuery.queryKey, id], queryFn: () => call(staffDisputeSchema, 'GET', `/admin/disputes/${id}`), staleTime: 0 });

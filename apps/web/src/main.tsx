@@ -33,6 +33,7 @@ import { Home } from './pages/home.tsx';
 import { NotFound } from './pages/not-found.tsx';
 import { Problem } from './pages/problem.tsx';
 import { Products } from './pages/products.tsx';
+import { Ratings } from './pages/ratings.tsx';
 import { Rules } from './pages/rules.tsx';
 import { SignIn } from './pages/sign-in.tsx';
 import { SignUp } from './pages/sign-up.tsx';
@@ -76,6 +77,7 @@ createRoot(root).render(
             <Route path="nearby/:id" element={<NearbyRequestPage />} />
             <Route path="bookings" element={<Bookings />} />
             <Route path="earnings" element={<Earnings />} />
+            <Route path="ratings" element={<Ratings />} />
             <Route path="problems/:id" element={<Problem />} />
             <Route path="admin/disputes" element={<Disputes />} />
             <Route path="admin/disputes/:id" element={<DisputePage />} />

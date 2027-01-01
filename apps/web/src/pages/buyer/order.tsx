@@ -9,6 +9,8 @@ import { Failure, Submit, TextButton } from '../../parts/form.tsx';
 import { useClock, useName } from '../../parts/names.ts';
 import { Page } from '../../parts/page.tsx';
 import { ProblemLink } from '../../parts/problem-link.tsx';
+import { RateLink } from '../../parts/rate.tsx';
+import { RecordLine } from '../../parts/record.tsx';
 import { NotFound } from '../not-found.tsx';
 import { ChangeBooking } from './change-booking.tsx';
 import { Sums } from './sums.tsx';
@@ -100,6 +102,7 @@ function LotRow({ orderId, lot }: { orderId: string; lot: OrderData['lots'][numb
       {lot.quantityCollected !== null && <p>{t('order.collected', { quantity: lot.quantityCollected.toLocaleString('en-KE') })}</p>}
       {lot.status === 'cancelled_by_farmer' && <p>{t('order.allBack')}</p>}
       {lot.contact && <ContactCard contact={lot.contact} title={t('order.yourFarmer')} />}
+      {lot.contact && <RecordLine record={lot.record} />}
       {lot.code && (
         <div className="mt-3 rounded-md border-2 border-leaf bg-white p-4">
           <p className="font-semibold">{t('order.code')}</p>
@@ -108,6 +111,7 @@ function LotRow({ orderId, lot }: { orderId: string; lot: OrderData['lots'][numb
         </div>
       )}
       <ProblemLink lot={lot} />
+      <RateLink lot={lot} other="farmer" />
       {lot.status === 'booked' && <ChangeBooking orderId={orderId} lot={lot} />}
       {lot.status === 'offered' && <p className="text-base text-soft">{t('order.answerBy', { time: clock(lot.respondBy) })}</p>}
     </li>
