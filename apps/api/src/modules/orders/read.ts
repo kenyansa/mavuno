@@ -19,7 +19,9 @@ const mayMeet = (row: LotRow, days: number): boolean =>
 
 /** Lots in words, for one of the two sides. This is the only place that gives anyone a contact or a pin. */
 async function describeLots<Row extends LotRow>(db: Db, rows: Row[], reader: 'buyer' | 'farmer'): Promise<{ row: Row; lot: Lot }[]> {
-  const { contact_days: days, free_change_hours: free } = await readSettings(db, 'contact_days', 'free_change_hours');
+  const { contact_days: days, free_change_hours: free, report_hours_before: early } = await readSettings(
+    db, 'contact_days', 'free_change_hours', 'report_hours_before',
+  );
   const met = rows.filter((row) => mayMeet(row, days));
   const people = await peopleIn(db, met.map((row) => (reader === 'buyer' ? row.farmerId : row.buyerId)));
   const listings = await describeListings(db, rows.map((row) => row.listingId));
@@ -49,6 +51,8 @@ async function describeLots<Row extends LotRow>(db: Db, rows: Row[], reader: 'bu
       pickupAt: row.pickupAt.toISOString(),
       freeUntil: freeUntil(row, free).toISOString(),
       respondBy: row.respondBy.toISOString(),
+      reportFrom: freeUntil(row, early).toISOString(),
+      hasProblem: row.disputedAt !== null,
       contact: other ? { ...other, pin: pins?.get(listing.farmId) ?? null } : null,
     };
     return { row, lot };

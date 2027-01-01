@@ -145,6 +145,10 @@ export const lotSchema = z.object({
   /** Until then, both sides can change a booking without anyone losing the deposit. */
   freeUntil: time,
   respondBy: time,
+  /** From then on, either side can report a problem with a booking. */
+  reportFrom: time,
+  /** Whether there is or was a dispute about it. */
+  hasProblem: z.boolean(),
   contact: contactSchema.nullable(),
 });
 export type Lot = z.infer<typeof lotSchema>;

@@ -10,6 +10,7 @@ import { cleanUpSignIn } from './modules/accounts/index.ts';
 import { expireListings, remindFarmers } from './modules/listings/index.ts';
 import { expireHolds, expireOffers, moneyEvents, warnOfLateHarvests } from './modules/orders/index.ts';
 import { choosePaymentProvider, compareWithMpesa, moveMoney } from './modules/payments/index.ts';
+import { advanceDisputes } from './modules/disputes/index.ts';
 import { expireRequests } from './modules/requests/index.ts';
 import { cleanUpUssd } from './modules/ussd/index.ts';
 import { africasTalkingMessages, cleanUpMessages, deliverMessages, fakeMessageProvider } from './modules/notifications/index.ts';
@@ -59,6 +60,14 @@ await boss.schedule('expire-orders', '* * * * *');
 await boss.work('expire-orders', async () => {
   const ended = (await expireOffers(db, keys)) + (await expireHolds(db, keys));
   if (ended) logger.info({ ended }, 'Orders ran out of time');
+});
+
+// In the day only, because it sends SMS. Every step has its own time in the database, so nothing is lost at night.
+await boss.createQueue('advance-disputes');
+await boss.schedule('advance-disputes', '*/10 7-20 * * *', null, { tz: 'Africa/Nairobi' });
+await boss.work('advance-disputes', async () => {
+  const moved = await advanceDisputes(db, keys);
+  if (moved) logger.info({ moved }, 'Disputes went a step further');
 });
 
 // The last three days each time, so that a night without power is made up for.

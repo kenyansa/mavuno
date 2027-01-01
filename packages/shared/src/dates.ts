@@ -26,3 +26,14 @@ export function addDays(day: string, days: number): string {
 
 /** The Monday of the week that a day is in. */
 export const mondayOf = (day: string): string => addDays(day, -((new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7));
+
+/** Some working days later, at the same hour in Kenya. Holidays are not known here. */
+export function addWorkingDays(from: Date, days: number): Date {
+  const date = new Date(from);
+  for (let left = days; left > 0; ) {
+    date.setUTCDate(date.getUTCDate() + 1);
+    const dayOfWeek = new Date(date.getTime() + 3 * 3_600_000).getUTCDay();
+    if (dayOfWeek !== 0 && dayOfWeek !== 6) left -= 1;
+  }
+  return date;
+}
