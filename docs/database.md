@@ -652,6 +652,8 @@ One farmer's part of an order. It has its own price, state, handover and money.
 | `handover_code_hash` | bytea? | Hashed with a secret key |
 | `handover_attempts` | smallint | Limits guessing |
 | `quantity_collected` | integer? | Recorded at handover (rule F6) |
+| `pickup_asked_at` | timestamptz? | When both sides were asked how the pickup went, because nobody had said |
+| `disputed_at` | timestamptz? | Set when a problem is reported, and kept afterwards |
 | `status` | text | `offered`, `accepted`, `booked`, `completed`, `declined`, `expired`, `cancelled`, `cancelled_by_buyer`, `cancelled_by_farmer`, `disputed`, `refunded`, `split` |
 | `ended_at` | timestamptz? | Contacts disappear 30 days later |
 
@@ -835,7 +837,8 @@ erDiagram
     lots |o--o{ reports : "about"
     listings |o--o{ reports : "about"
     lots ||--o| disputes : "may have"
-    disputes ||--o{ dispute_evidence : "supported by"
+    disputes ||--o{ dispute_photos : "supported by"
+    disputes ||--o{ dispute_decisions : "decided in"
     disputes |o--o{ appeals : "appealed in"
     strikes |o--o{ appeals : "appealed in"
 
@@ -872,14 +875,21 @@ erDiagram
     disputes {
         uuid id PK
         uuid lot_id FK, UK
-        uuid opened_by FK
-        uuid decided_by FK
+        uuid buyer_id FK
+        uuid farmer_id FK
         text status
     }
-    dispute_evidence {
+    dispute_photos {
         uuid id PK
         uuid dispute_id FK
         uuid submitted_by FK
+    }
+    dispute_decisions {
+        uuid id PK
+        uuid dispute_id FK
+        uuid decided_by FK
+        uuid checked_by FK
+        smallint round
     }
     appeals {
         uuid id PK
@@ -953,54 +963,65 @@ Something a **user** complained about.
 - **Indexes:** `created_at` for `open` rows; `reported_user_id`.
 
 ### `disputes`
-A problem with one lot. Its money is frozen until this is decided.
+A problem with one lot. Its money is frozen until this is closed.
 
 | Column | Type | Notes |
 |---|---|---|
 | `id` | uuid | **PK** |
-| `lot_id` | uuid | **FK** → `lots`, **UK**: one dispute per lot |
-| `opened_by` | uuid? | **FK** → `users`; empty when opened because nobody answered |
-| `reason` | text | |
-| `answer` | text? | From the other side |
-| `answer_due_at` | timestamptz | 24 hours |
-| `status` | text | `waiting_for_answer`, `waiting_for_decision`, `decided` |
-| `decision` | text? | `completed`, `refunded`, `split` |
-| `decision_reason` | text? | Required with a decision |
-| `farmer_share_cents` | bigint? | For a split; the rest of the deposit goes back |
-| `decided_by` | uuid? | **FK** → `users` (support), never the one who opened it |
-| `decided_at` | timestamptz? | |
+| `lot_id` | uuid | **UK**: one dispute per lot |
+| `buyer_id`, `farmer_id` | uuid | **FK** (`lot_id`, `buyer_id`, `farmer_id`) → `lots`: really the two sides of that lot |
+| `opened_by` | uuid? | One of those two, by a check; empty when it was opened because nobody said how the pickup went |
+| `kind`, `reason` | text, text? | What went wrong, as a choice and in words |
+| `answer`, `answered_at` | text?, timestamptz? | From the other side |
+| `answer_due_at`, `decision_due_at` | timestamptz? | 24 hours, and 3 working days |
+| `status` | text | `waiting_for_answer`, `waiting_for_decision`, `waiting_for_second`, `decided`, `appealed`, `closed` |
+| `appeal_until` | timestamptz? | 7 days after the first decision |
+| `buyer_accepted_at`, `farmer_accepted_at` | timestamptz? | Once both are set, the money moves at once |
+| `closed_at` | timestamptz? | |
 
-- **Index:** (`status`, `created_at`) for rows not yet `decided`: support's queue.
+- **Indexes:** `decision_due_at` for rows that are not `closed`: support's queue. `buyer_id`; `farmer_id`.
 
-### `dispute_evidence`
-Photos and statements from either side.
+### `dispute_decisions` *(added)*
+What staff decided, and who agreed. A second row is the decision after an appeal.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | uuid | **PK** |
+| `dispute_id` | uuid | **FK** → `disputes` |
+| `round` | smallint | 1, or 2 after an appeal |
+| `outcome` | text | `completed`, `refunded`, `split` |
+| `farmer_share_cents` | bigint | The farmer's part of the deposit. The rest goes back to the buyer |
+| `reason` | text | Both sides read it |
+| `decided_by` | uuid | **FK** → `users` (staff) |
+| `needs_check` | boolean | A refund above KES 10,000 (rule S4) |
+| `checked_by`, `check_result` | uuid?, text? | The second person, never the same as `decided_by`: `approved` or `sent_back` |
+
+- **Unique:** (`dispute_id`, `round`), not counting those that were sent back.
+- A trigger refuses, in round 2, whoever took part in round 1.
+
+### `dispute_photos`
+Photos from either side. Only the two sides and staff can see them.
 
 | Column | Type | Notes |
 |---|---|---|
 | `id` | uuid | **PK** |
 | `dispute_id` | uuid | **FK** → `disputes` |
 | `submitted_by` | uuid | **FK** → `users` |
-| `text` | text? | At least one of text or photo |
-| `storage_key` | text? | **UK**: where the photo is |
+| `storage_key` | text | **UK**: where the photo is |
 
 - **Index:** `dispute_id`.
 
 ### `appeals`
-A request for a different person to look again, at a dispute or a strike.
+A request for a different person to look again. Strikes get them too, later in phase 5.
 
 | Column | Type | Notes |
 |---|---|---|
 | `id` | uuid | **PK** |
-| `dispute_id` | uuid? | **FK** → `disputes` |
-| `strike_id` | uuid? | **FK** → `strikes`; exactly one of the two is filled |
+| `dispute_id` | uuid | **FK** → `disputes` |
 | `appellant_id` | uuid | **FK** → `users` |
 | `reason` | text | |
-| `status` | text | `open`, `upheld`, `rejected` |
-| `decided_by` | uuid? | **FK** → `users` (staff) |
 
-- **Unique:** (`dispute_id`, `appellant_id`) and (`strike_id`, `appellant_id`): one appeal each.
-- A trigger refuses the person who made the first decision.
-- **Index:** `created_at` for `open` rows.
+- **Unique:** (`dispute_id`, `appellant_id`): each side once.
 
 ---
 
@@ -1190,7 +1211,7 @@ WHERE orders.reference = 'MV-7K3Q9';
 
 ## 11. Which phase creates what
 
-Built so far: everything in phases 0 to 3, and phase 4: requests, offers, reminders and the USSD menu.
+Built so far: everything in phases 0 to 4, and disputes from phase 5.
 
 | Phase | Tables |
 |---|---|
@@ -1199,7 +1220,7 @@ Built so far: everything in phases 0 to 3, and phase 4: requests, offers, remind
 | 2 Search and matching | No tables, but one view: `searchable_listings`. With 35,000 open listings a search took under 0.2 seconds, so no index was added |
 | 3 Orders and payments | `orders`, `lots`, `payments`, `payouts`, `refunds`, `ledger_entries`, `ledger_lines`, `mpesa_checks` |
 | 4 Requests, SMS and USSD | `requests`, `offers`, `ussd_sessions` |
-| 5 Trust | `ratings`, `strikes`, `flags`, `reports`, `disputes`, `dispute_evidence`, `appeals`, `identity_checks`, `agent_counties` |
+| 5 Trust | `ratings`, `strikes`, `flags`, `reports`, `disputes`, `dispute_decisions`, `dispute_photos`, `appeals`, `identity_checks`, `agent_counties` |
 
 A column that points to a table from a later phase, such as `lots.offer_id`, is added in that later phase.
 
@@ -1754,6 +1775,25 @@ FROM ussd_sessions ORDER BY id DESC LIMIT 5;
 Look at what the database cannot promise here: nothing stops `quantity` from being a word, and `productId` is not a foreign key. That is the price, and the reason why nothing that lasts is kept this way.
 
 **43. A request that arrives twice.** The phone company sends everything typed so far, such as `1*2*40`, and sends it again if our answer was lost. Doing the last step twice could publish two harvests. `inputs` says how many answers were dealt with, so a repeated request finds nothing new, and gets the saved `screen` back. It is the same idea as `event_key` in the ledger: remember what was done, next to what it changed, in the same transaction.
+
+**44. Rules about two rows.** "The second person is not the first" is about one row, so a check can hold it: `CHECK (checked_by <> decided_by)`. "Whoever decides the appeal had no part in the first decision" is about two rows, and a check only ever sees its own. A trigger can look at the other row before it lets the new one in:
+
+```sql
+SELECT round, outcome, needs_check, check_result, decided_by = checked_by AS same_person
+FROM dispute_decisions ORDER BY dispute_id, round;
+```
+
+The application hides the button as well, which is friendlier. But hiding a button is not a rule: the database is what makes sure.
+
+**45. One row for each decision, and not more columns.** The first plan had `decision`, `decision_reason` and `decided_by` in `disputes`. An appeal would have needed all of them again, as `second_decision` and so on, and a decision that was sent back would have been overwritten. When something can happen more than once, it wants its own table. Compare it with `buyer_accepted_at` and `farmer_accepted_at`: there are always exactly two sides, so two columns are fine.
+
+**46. Wait before what cannot be undone.** An appeal can change who gets the money, but M-Pesa cannot bring it back from a phone. So a decision moves nothing by itself. This finds the disputes whose time is over:
+
+```sql
+SELECT id FROM disputes WHERE status = 'decided' AND appeal_until <= now();
+```
+
+Until then the deposit stays in `deposits_held`, and the ledger needs no corrections.
 
 ### Check yourself
 
