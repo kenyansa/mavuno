@@ -1,13 +1,15 @@
 import { todayInKenya } from '@mavuno/shared';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Link, Outlet } from 'react-router';
-import { meQuery } from '../api.ts';
+import { Link, Outlet, useLocation } from 'react-router';
+import { demoQuery, meQuery } from '../api.ts';
 import { LanguageSwitch } from './language-switch.tsx';
 
 export function Layout() {
   const { t } = useTranslation();
   const { data: me } = useQuery(meQuery);
+  const { data: demo } = useQuery(demoQuery);
+  const { pathname } = useLocation();
   const link = 'inline-flex min-h-11 items-center font-semibold underline-offset-4 hover:underline';
 
   return (
@@ -26,6 +28,14 @@ export function Layout() {
           </Link>
         </div>
       </header>
+      {demo?.story && pathname !== '/demo' && (
+        <aside aria-label={t('story.home')} className="border-b border-line/40 bg-maize px-4 pt-2 text-ink sm:px-8 sm:pt-0">
+          <div className="flex flex-wrap items-center justify-between gap-x-6">
+            <span>{demo.story.current ? t('story.now', { name: t(`story.names.${demo.story.current}`) }) : t('story.watching')}</span>
+            <Link to="/demo" className={`${link} underline`}>{t('story.back')}</Link>
+          </div>
+        </aside>
+      )}
       <main id="content" tabIndex={-1} className="flex-1 outline-none">
         <Outlet />
       </main>

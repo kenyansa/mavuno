@@ -1068,6 +1068,7 @@ erDiagram
     users |o--o{ ussd_sessions : "dials"
     users |o--o{ audit_log : "acts in"
     users |o--o{ settings : "last changed"
+    users ||--o| demo_people : "is played as"
 
     messages_out {
         uuid id PK
@@ -1093,6 +1094,11 @@ erDiagram
         text key PK
         jsonb value
         uuid updated_by FK
+    }
+    demo_people {
+        uuid user_id PK, FK
+        uuid cast_id
+        text part
     }
 ```
 
@@ -1162,6 +1168,19 @@ Fees, distances and limits that an admin can change without a release.
 | `value` | jsonb | Checked by the application |
 | `updated_by` | uuid? | **FK** → `users` |
 | `updated_at` | timestamptz | |
+
+### `demo_people` *(added)*
+The made-up people that one visitor of the demo plays with: a **cast**. It is empty wherever the demo is off ([decision 9](adr/0009-demo-without-codes.md)).
+
+| Column | Type | Notes |
+|---|---|---|
+| `user_id` | uuid | **PK**, **FK** → `users`: nobody is in two casts |
+| `cast_id` | uuid | The same for everyone of one visitor. **Not** a foreign key: there is no table of casts, because we would know nothing else about one |
+| `part` | text | `farmer`, `buyer`, `support`, `neighbour`, `other_neighbour` |
+| `created_at` | timestamptz | To allow only so many visitors in an hour |
+
+- **Unique:** (`cast_id`, `part`), so each part is played once. It also finds a whole cast quickly, because `cast_id` comes first.
+- The function `cast_of(person)` gives someone's cast, or `NULL`. Search, requests and the list of disputes use it to keep visitors apart.
 
 ---
 
@@ -1246,7 +1265,7 @@ WHERE orders.reference = 'MV-7K3Q9';
 
 ## 11. Which phase creates what
 
-Built so far: everything in phases 0 to 5.
+Built so far: everything in phases 0 to 5, and the demo of phase 6.
 
 | Phase | Tables |
 |---|---|
@@ -1256,6 +1275,7 @@ Built so far: everything in phases 0 to 5.
 | 3 Orders and payments | `orders`, `lots`, `payments`, `payouts`, `refunds`, `ledger_entries`, `ledger_lines`, `mpesa_checks` |
 | 4 Requests, SMS and USSD | `requests`, `offers`, `ussd_sessions` |
 | 5 Trust | `ratings`, `strikes`, `strike_appeals`, `flags`, `reports`, `disputes`, `dispute_decisions`, `dispute_photos`, `appeals`, `identity_checks`, `agent_counties` |
+| 6 Demo | `demo_people`, and the function `cast_of` |
 
 A column that points to a table from a later phase, such as `lots.offer_id`, is added in that later phase.
 
@@ -1907,6 +1927,26 @@ WHERE conrelid = 'identity_checks'::regclass AND contype = 'c';
 
 `num_nonnulls` counts how many of its values are filled. Without the check, a mistake could erase the number and leave the hash, and a hash can still tell who has the same ID.
 
+### The demo: many worlds in the same tables
+
+**55. Is `NULL` the same as `NULL`?** Each visitor of the demo has a cast, and a request may reach only farmers of the same cast. Everyone outside the demo has no cast, so for them `cast_of` is `NULL`. Compare the two ways to ask "the same cast?":
+
+```sql
+SELECT NULL::uuid = NULL::uuid                    AS equal,
+       NULL::uuid IS NOT DISTINCT FROM NULL::uuid AS not_distinct;
+```
+
+`=` answers `NULL`, which means "unknown", and `WHERE` keeps only what is true. With `=`, all real requests would disappear. `IS NOT DISTINCT FROM` treats two `NULL`s as the same. It is the twin of lesson 51, which did this for a unique index.
+
+Look at who would see whose requests, and then at the same rule inside the view:
+
+```sql
+SELECT name, part, cast_of(id) FROM users LEFT JOIN demo_people ON user_id = id ORDER BY cast_id NULLS FIRST LIMIT 20;
+\d+ requests_near_farmers
+```
+
+The rule is in the view, and not in each query, for the reason of lesson 25: nobody can forget it there.
+
 ### Check yourself
 
 1. Why is `wards.constituency_id` not unique, while `staff_authenticators.user_id` is?
@@ -1924,6 +1964,7 @@ WHERE conrelid = 'identity_checks'::regclass AND contype = 'c';
 13. Why does `requests` not have a column `accepted_offer_id`?
 14. Why is `strike_appeals.strike_id` a primary key, while `appeals.dispute_id` is not?
 15. An agent covers three counties, and a county has two agents. Why is there no column `county_id` in `users`?
+16. `demo_people.user_id` is a primary key and a foreign key. What would change if only (`cast_id`, `user_id`) together were the primary key?
 
 <details>
 <summary>Answers</summary>
@@ -1943,5 +1984,6 @@ WHERE conrelid = 'identity_checks'::regclass AND contype = 'c';
 13. A request may need several offers to be met, and one column holds only one. The "many" side points at the "one" side: each offer says which request it is for, and whether it was accepted.
 14. One person gets a strike, so there is one appeal at most. A dispute has two sides, and each may appeal once: there the unique pair is (`dispute_id`, `appellant_id`).
 15. One column holds one county, and an agent has three. It is many-to-many, so each pair gets a row of its own in `agent_counties`. In `users` the column would also be empty for everyone who is not an agent.
+16. One person could be in several casts, and two visitors could then meet through them. `cast_of` would find two rows, and fail.
 
 </details>

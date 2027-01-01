@@ -68,7 +68,7 @@ export const disputeRoutes: FastifyPluginAsyncZod<{ db: Db; keys: Keys; photos: 
     return sendPicture(reply, await myDisputePhoto(db, photos, signedIn(request.user).id, id, photoId));
   });
 
-  app.get('/admin/disputes', { config: staff, schema: { response: { 200: disputeQueueSchema } } }, () => disputeQueue(db));
+  app.get('/admin/disputes', { config: staff, schema: { response: { 200: disputeQueueSchema } } }, (request) => disputeQueue(db, signedIn(request.user).id));
 
   app.get('/admin/disputes/:id', { config: staff, schema: { params, response: { 200: staffDisputeSchema } } }, (request) =>
     staffDispute(db, signedIn(request.user).id, request.params.id),

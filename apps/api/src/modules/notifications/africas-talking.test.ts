@@ -47,7 +47,7 @@ test('what was not taken is an error, without the number or the key', async () =
 });
 
 test('each provider asks for its own settings only', () => {
-  const env = { ...testConfig, PORT: '4200' } as unknown as NodeJS.ProcessEnv;
+  const env = { ...testConfig, PORT: '4200', DEMO: 'off' } as unknown as NodeJS.ProcessEnv;
   expect(readConfig(env)).toMatchObject({ SMS_PROVIDER: 'fake', MPESA_PROVIDER: 'fake' });
   expect(() => readConfig({ ...env, SMS_PROVIDER: 'africastalking' })).toThrow('AFRICASTALKING_API_KEY');
   expect(readConfig({ ...env, SMS_PROVIDER: 'africastalking', AFRICASTALKING_API_KEY: 'key-1' })).toMatchObject({ MPESA_PROVIDER: 'fake' });

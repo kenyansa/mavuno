@@ -23,7 +23,7 @@ export async function harvestMap(db: Db, productId: number): Promise<HarvestMap>
            county_id, count(DISTINCT farmer_id)::int AS farmers,
            round(sum(quantity_free::numeric * unit_grams) / 1000) AS kg
     FROM searchable_listings
-    WHERE product_id = ${productId} AND harvest_from < ${addDays(thisWeek, count * 7)}
+    WHERE product_id = ${productId} AND cast_id IS NULL AND harvest_from < ${addDays(thisWeek, count * 7)}
     GROUP BY 1, 2
     HAVING count(DISTINCT farmer_id) >= ${fewest}
     ORDER BY sum(quantity_free::numeric * unit_grams) DESC, county_id`);

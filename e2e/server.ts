@@ -31,6 +31,7 @@ const env = {
   FAKE_SMS_FILE: SMS_FILE,
   FAKE_MPESA_FILE: MPESA_FILE,
   PHOTO_FOLDER: photos,
+  DEMO: 'on',
   PORT: '4210',
   WEB_PORT: '5190',
 };

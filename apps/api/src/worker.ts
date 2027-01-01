@@ -7,6 +7,7 @@ import { deriveKeys } from './lib/crypto.ts';
 import { connect } from './lib/db.ts';
 import { describeError } from './lib/log.ts';
 import { cleanUpSignIn } from './modules/accounts/index.ts';
+import { fillSamples } from './modules/demo/index.ts';
 import { expireListings, remindFarmers } from './modules/listings/index.ts';
 import { expireHolds, expireOffers, moneyEvents, oftenCancel, repeatedPairs, warnOfLateHarvests } from './modules/orders/index.ts';
 import { choosePaymentProvider, compareWithMpesa, moveMoney } from './modules/payments/index.ts';
@@ -99,6 +100,14 @@ await boss.work('compare-with-mpesa', async () => {
     if (differences?.length) logger.error({ day, differences }, 'Our ledger and M-Pesa do not agree');
   }
 });
+
+// Keeps enough made-up harvests on offer for search and the map.
+if (config.DEMO) {
+  await boss.createQueue('fill-samples');
+  await boss.schedule('fill-samples', '10 1 * * *', null, { tz: 'Africa/Nairobi' });
+  await boss.work('fill-samples', async () => fillSamples(db));
+  await boss.send('fill-samples');
+}
 
 const stopping = new AbortController();
 for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => stopping.abort());

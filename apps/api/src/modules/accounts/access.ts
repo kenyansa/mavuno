@@ -1,9 +1,13 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { Db } from '../../lib/db.ts';
 import { Refusal } from '../../lib/errors.ts';
-import { findSession } from './sessions.ts';
+import { findSession, type NewSession } from './sessions.ts';
 
 export const SESSION_COOKIE = 'mavuno_session';
+
+/** `secure` is off only for http://localhost. */
+export const keepSession = (reply: FastifyReply, { token, seconds }: NewSession, secure: boolean) =>
+  reply.setCookie(SESSION_COOKIE, token, { httpOnly: true, sameSite: 'lax', secure, path: '/', maxAge: seconds });
 
 /** Checks each request against its route's access rule. Goes on the main app, before any route. */
 export function checkAccess(app: FastifyInstance, db: Db): void {
