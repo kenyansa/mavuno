@@ -8,6 +8,7 @@ import { ContactCard } from '../../parts/contact-card.tsx';
 import { Failure, Submit, TextButton } from '../../parts/form.tsx';
 import { useClock, useName } from '../../parts/names.ts';
 import { Page } from '../../parts/page.tsx';
+import { ProblemLink } from '../../parts/problem-link.tsx';
 import { NotFound } from '../not-found.tsx';
 import { ChangeBooking } from './change-booking.tsx';
 import { Sums } from './sums.tsx';
@@ -106,6 +107,7 @@ function LotRow({ orderId, lot }: { orderId: string; lot: OrderData['lots'][numb
           <p className="text-base">{t('order.codeHint', { amount: formatCents(lot.balanceCents) })}</p>
         </div>
       )}
+      <ProblemLink lot={lot} />
       {lot.status === 'booked' && <ChangeBooking orderId={orderId} lot={lot} />}
       {lot.status === 'offered' && <p className="text-base text-soft">{t('order.answerBy', { time: clock(lot.respondBy) })}</p>}
     </li>

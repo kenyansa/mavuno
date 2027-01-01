@@ -4,6 +4,8 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Route, Routes } from 'react-router';
 import { Account } from './pages/account.tsx';
+import { DisputePage } from './pages/admin/dispute.tsx';
+import { Disputes } from './pages/admin/disputes.tsx';
 import { Money } from './pages/admin/money.tsx';
 import { AdminProduct } from './pages/admin/product.tsx';
 import { AdminProducts } from './pages/admin/products.tsx';
@@ -29,6 +31,7 @@ import { NearbyRequestPage } from './pages/farmer/nearby-request.tsx';
 import { HarvestMapPage } from './pages/harvest-map.tsx';
 import { Home } from './pages/home.tsx';
 import { NotFound } from './pages/not-found.tsx';
+import { Problem } from './pages/problem.tsx';
 import { Products } from './pages/products.tsx';
 import { Rules } from './pages/rules.tsx';
 import { SignIn } from './pages/sign-in.tsx';
@@ -73,6 +76,9 @@ createRoot(root).render(
             <Route path="nearby/:id" element={<NearbyRequestPage />} />
             <Route path="bookings" element={<Bookings />} />
             <Route path="earnings" element={<Earnings />} />
+            <Route path="problems/:id" element={<Problem />} />
+            <Route path="admin/disputes" element={<Disputes />} />
+            <Route path="admin/disputes/:id" element={<DisputePage />} />
             <Route path="admin/money" element={<Money />} />
             <Route path="harvest-map" element={<HarvestMapPage />} />
             <Route path="search" element={<SearchForm />} />
