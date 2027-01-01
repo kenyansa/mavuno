@@ -220,12 +220,12 @@ One row for each person: farmer, buyer or staff.
 | `name` | text | |
 | `business_name` | text? | |
 | `phone` | text? | **UK**, as `+2547...`. Empty only for a deleted user |
-| `phone_verified_at` | timestamptz? | |
+| `phone_verified_at` | timestamptz? | Empty after an agent signs someone up, until they first sign in or dial our number |
 | `email` | text? | **UK**, ignoring capital letters |
 | `ward_id` | smallint | **FK** → `wards`: home, or usual delivery place |
 | `language` | text | `sw` or `en` |
 | `notes` | text? | Up to 300 characters |
-| `trust_level` | text | `new`, `verified`, `trusted` |
+| `trust_level` | text | `new`, `verified`, `trusted`. A copy of what the view `earned_trust` says |
 | `status` | text | `active`, `limited`, `suspended`, `banned`, `deleted` |
 | `status_until` | timestamptz? | When a limit or suspension ends |
 | `registered_by` | uuid? | **FK** → `users`: the agent, if one signed them up |
@@ -233,7 +233,7 @@ One row for each person: farmer, buyer or staff.
 | `payouts_paused_until` | timestamptz? | Set for 48 hours after a phone change |
 | `rules_version`, `rules_accepted_at` | text, timestamptz | Which rules they accepted, and when |
 
-- **Indexes:** `payout_phone`, to flag two accounts paid on one number. The ID, phone and email are already indexed by their keys.
+- **Indexes:** `payout_phone`, to flag two accounts paid on one number; `registered_by`, for the farmers an agent signed up. The ID, phone and email are already indexed by their keys.
 - A `CHECK` makes sure that only a deleted user has no name or phone.
 - `registered_by` points to another row of **the same table**. An agent and the farmer they signed up are both users.
 
@@ -256,6 +256,7 @@ Join table: which counties each agent covers.
 | `county_id` | smallint | **PK** part 2, **FK** → `counties` |
 
 - **Index:** `county_id`. The primary key finds an agent's counties; this finds a county's agents.
+- No `id` and no status: when an admin chooses again, the old rows are deleted and new ones added. What changed is in `audit_log`.
 
 ### `sessions`
 Who is signed in, and on which device.
@@ -310,6 +311,8 @@ National ID checks for the Verified badge. Kept away from `users`, so that ordin
 | `checked_at` | timestamptz? | |
 
 - **Indexes:** `user_id`, and `id_number_hash` to find matches. The hash is not unique, because a match is flagged for a person to review, not refused.
+- **Unique:** `user_id` for rows that have not failed. So one person has one check that is open or passed, and may try again after a failed one.
+- **Checks:** `checked_by` and `checked_at` are filled exactly when the status is no longer `pending`, and nobody checks their own ID.
 
 ### `farms`
 Where produce grows and is collected.
@@ -925,6 +928,9 @@ What each side says about the other after a lot ends.
 ### `shown_ratings` and `user_records` *(added)*
 Two **views**. `shown_ratings` has only the ratings that both sides have given, or that are more than 7 days old, so that nobody rates in revenge. `user_records` has one row for each person: bookings `kept` and `broken`, how many ratings, and their `average`. Everyone may see those numbers. It also has `strikes`, how many count now, which only search uses.
 
+### `earned_trust` *(added)*
+A **view** with one row for each person: the trust level they have earned. *Verified* needs an ID that passed and, for a farmer, a verified farm. *Trusted* also needs 10 bookings kept, and 90% of all. Both numbers are in `settings`. `users.trust_level` is a copy, refreshed when staff check an ID or a farm, and every 10 minutes.
+
 ### `strikes`
 A breach that a person confirmed, and what it brought. Small ones, which bring only a warning, are here too.
 
@@ -963,7 +969,7 @@ Something the **system** noticed, for a person to look at. It changes nothing fo
 | Column | Type | Notes |
 |---|---|---|
 | `id` | uuid | **PK** |
-| `kind` | text | `same_payout_phone`, `repeat_pair`, `cancels_after_contact`, `never_accepts`, `copied_photo` |
+| `kind` | text | `same_id`, `same_payout_phone`, `repeat_pair`, `cancels_after_contact`, `never_accepts`, `copied_photo` |
 | `user_id` | uuid | **FK** → `users` |
 | `other_user_id` | uuid? | **FK** → `users`, when it is about a pair |
 | `times` | integer | How often it happened |
@@ -1239,7 +1245,7 @@ WHERE orders.reference = 'MV-7K3Q9';
 
 ## 11. Which phase creates what
 
-Built so far: everything in phases 0 to 4, and disputes, ratings, strikes, flags and reports from phase 5.
+Built so far: everything in phases 0 to 5.
 
 | Phase | Tables |
 |---|---|
@@ -1871,6 +1877,26 @@ SELECT indexdef FROM pg_indexes WHERE indexname IN ('flags_one_open', 'reports_o
 
 Look at the `WHERE` too: once staff have dealt with a flag, a new one may be raised later.
 
+**52. Compare without being able to read.** Two people send the same ID number. We must notice, but nobody with a copy of the database may read it. So each number is saved twice: encrypted, which our support can undo, and as a **hash**, which nobody can, and which is always the same for the same number:
+
+```sql
+SELECT a.user_id, b.user_id AS same_id_as
+FROM identity_checks a JOIN identity_checks b
+  ON b.id_number_hash = a.id_number_hash AND b.user_id > a.user_id;
+```
+
+This is a table joined to **itself**, so each side needs its own name. `>` instead of `<>` shows every pair once. The encrypted column could not do this: it looks different each time, even for the same number. A plain hash would be weak too, because someone could hash all the ID numbers there are and compare. This one also needs a secret key, which is not in the database.
+
+**53. A copy, and the view it is copied from.** Search and every order ask for a trust level, and working it out reads four tables. So `users.trust_level` keeps a copy, and the view `earned_trust` is where the rule stands. That makes a question possible that you cannot ask of most copies: is it still right?
+
+```sql
+SELECT users.name, trust_level AS copy, level AS earned
+FROM users JOIN earned_trust ON user_id = users.id
+WHERE trust_level <> level;
+```
+
+Any row here is put right within 10 minutes. Move a verified farm to another ward, run it at once, and you can see one. A badge that is a few minutes late harms nobody. The number of crates left could not wait like that, so lesson 48's advice stands: do not store what you can work out, unless you know how late the copy may be.
+
 ### Check yourself
 
 1. Why is `wards.constituency_id` not unique, while `staff_authenticators.user_id` is?
@@ -1887,6 +1913,7 @@ Look at the `WHERE` too: once staff have dealt with a flag, a new one may be rai
 12. A lot has two rows in `payouts`. Has the farmer been paid twice?
 13. Why does `requests` not have a column `accepted_offer_id`?
 14. Why is `strike_appeals.strike_id` a primary key, while `appeals.dispute_id` is not?
+15. An agent covers three counties, and a county has two agents. Why is there no column `county_id` in `users`?
 
 <details>
 <summary>Answers</summary>
@@ -1905,5 +1932,6 @@ Look at the `WHERE` too: once staff have dealt with a flag, a new one may be rai
 12. No. The partial unique index allows one row for each lot that has not failed, so all but one of them must be failed tries.
 13. A request may need several offers to be met, and one column holds only one. The "many" side points at the "one" side: each offer says which request it is for, and whether it was accepted.
 14. One person gets a strike, so there is one appeal at most. A dispute has two sides, and each may appeal once: there the unique pair is (`dispute_id`, `appellant_id`).
+15. One column holds one county, and an agent has three. It is many-to-many, so each pair gets a row of its own in `agent_counties`. In `users` the column would also be empty for everyone who is not an agent.
 
 </details>
