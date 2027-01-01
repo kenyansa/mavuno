@@ -44,7 +44,7 @@ function Details({ person }: { person: PersonPage }) {
       </p>
       <FactList
         facts={[
-          [t('account.roles'), roles.map((role) => t(`account.${role}`)).join(', ')],
+          [t('conduct.roles'), roles.map((role) => t(`account.${role}`)).join(', ')],
           [t('conduct.trust'), t(`listing.trust.${person.trustLevel}`)],
           [t('record.title'), record(person.record)],
         ]}
@@ -177,6 +177,8 @@ function GiveStrike({ person }: { person: PersonPage }) {
   return (
     <form
       noValidate
+      // What was marked may be right now, and is checked again when it is sent.
+      onChange={() => setFound(NO_PROBLEMS)}
       onSubmit={(event) => {
         event.preventDefault();
         const form = event.currentTarget;

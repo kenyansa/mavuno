@@ -623,6 +623,7 @@ export const en = {
     other: 'See the other account',
     see: { buyer: 'See the buyer’s conduct', farmer: 'See the farmer’s conduct' },
     standing: { active: 'In good order', limited: 'Limited', suspended: 'Suspended', banned: 'Banned' },
+    roles: 'They can',
     trust: 'Trust',
     open: 'Open their details',
     openWhy: 'Why do you need them?',

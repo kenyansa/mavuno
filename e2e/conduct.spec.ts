@@ -49,6 +49,7 @@ test('a buyer reports unsafe food, an admin suspends the farmer, and the farmer 
   await office.getByLabel(/^Severe/).check();
   await expect(office.getByText('This brings: The account is suspended.')).toBeVisible();
   await office.getByLabel('Why?').fill('The farmer knew about the mould.');
+  await expect(office.getByRole('paragraph').filter({ hasText: 'Choose one.' })).toHaveCount(0);
   await expectAccessible(office);
   await office.getByRole('button', { name: 'Confirm it' }).click();
   await expect(office.getByText('Suspended', { exact: true })).toBeVisible();

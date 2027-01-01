@@ -625,6 +625,7 @@ export const sw: Words = {
     other: 'Ona akaunti nyingine',
     see: { buyer: 'Ona mwenendo wa mnunuzi', farmer: 'Ona mwenendo wa mkulima' },
     standing: { active: 'Iko sawa', limited: 'Imewekewa kizuizi', suspended: 'Imesimamishwa', banned: 'Imefungwa kabisa' },
+    roles: 'Anaweza',
     trust: 'Uaminifu',
     open: 'Fungua taarifa zake',
     openWhy: 'Kwa nini unazihitaji?',
