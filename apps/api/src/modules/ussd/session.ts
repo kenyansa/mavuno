@@ -3,7 +3,7 @@ import { and, desc, eq, gt, isNull, lt, sql } from 'drizzle-orm';
 import type { Keys } from '../../lib/crypto.ts';
 import type { Db } from '../../lib/db.ts';
 import { Refusal } from '../../lib/errors.ts';
-import { findByPhone } from '../accounts/index.ts';
+import { findByPhone, provePhone } from '../accounts/index.ts';
 import { readSettings } from '../admin/index.ts';
 import { allProducts } from '../catalogue/index.ts';
 import { bookingSteps } from './bookings.ts';
@@ -74,6 +74,7 @@ export async function dial(db: Db, keys: Keys, { sessionId, phone, text }: UssdC
     const t = texts[farmer?.language ?? USUAL_LANGUAGE];
     if (!farmer) return `END ${t.noAccount}`;
     if (!farmer.roles.includes('farmer')) return `END ${t.notFarmer}`;
+    await provePhone(tx, farmer.id);
     const session = known ?? (await begin(tx, sessionId, phone, farmer.id));
     if (!session) return `END ${t.tooOften}`;
     return walk(tx, keys, farmer, session, inputs);

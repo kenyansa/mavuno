@@ -51,18 +51,20 @@ export async function enterSmsCode(page: Page, phone: string, count = 1) {
   await page.getByRole('button', { name: 'Continue' }).click();
 }
 
-/** Signs in a new admin, who sets up the authenticator on the way. */
-export async function signInAsAdmin(page: Page) {
+export const signInAsAdmin = (page: Page) => signInAsStaff(page, 'admin', 'Amina Mfano');
+
+/** Signs in a new member of staff, who sets up the authenticator on the way. */
+export async function signInAsStaff(page: Page, role: 'agent' | 'support' | 'admin', name: string) {
   const phone = newPhone();
   const env = JSON.parse(readFileSync(ENV_FILE, 'utf8')) as Record<string, string>;
-  execFileSync('node', ['apps/api/src/add-staff.ts', phone, 'admin', 'Amina Mfano'], { env: { ...process.env, ...env } });
+  execFileSync('node', ['apps/api/src/add-staff.ts', phone, role, name], { env: { ...process.env, ...env } });
   await enterSmsCode(page, phone);
   await expect(page.getByRole('img', { name: 'QR code for your authenticator app' })).toBeVisible();
   await expectAccessible(page);
   const key = (await page.locator('.font-mono').textContent()) ?? '';
   await page.getByLabel('Code from the app').fill(totpCode(fromBase32(key), stepAt(Date.now())));
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { name: 'Welcome, Amina Mfano' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: `Welcome, ${name}` })).toBeVisible();
 }
 
 function fromBase32(text: string): Buffer {

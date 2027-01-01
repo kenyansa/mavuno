@@ -1,5 +1,5 @@
 import type { Farm, Point, SaveFarm, WardPlace } from '@mavuno/shared';
-import { asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, notInArray, sql } from 'drizzle-orm';
 import type { Db } from '../../lib/db.ts';
 import { Refusal } from '../../lib/errors.ts';
 import { readSettings } from '../admin/index.ts';
@@ -63,7 +63,7 @@ async function checkPlace(db: Db, { wardId, pin }: SaveFarm): Promise<void> {
   if (rows[0].near === false) throw new Refusal(400, 'pin_too_far', ['pin']);
 }
 
-export async function addFarm(db: Db, ownerId: string, farm: SaveFarm): Promise<string> {
+export async function addFarm(db: Db, ownerId: string, farm: SaveFarm, /** An agent may do it for them. */ actorId = ownerId): Promise<string> {
   await checkPlace(db, farm);
   const { farms_per_user: limit } = await readSettings(db, 'farms_per_user');
   return db.transaction(async (tx) => {
@@ -76,7 +76,7 @@ export async function addFarm(db: Db, ownerId: string, farm: SaveFarm): Promise<
     const id = rows[0]?.id ?? '';
     // The audit log says that there is a pin, never where.
     await audit(tx, {
-      actorId: ownerId,
+      actorId,
       action: 'farm.added',
       entityType: 'farm',
       entityId: id,
@@ -108,4 +108,35 @@ export async function changeFarm(db: Db, ownerId: string, id: string, farm: Save
       details: { moved: before.moved, lostVerification: before.moved && before.was_verified },
     });
   });
+}
+
+export interface UnverifiedFarm {
+  id: string;
+  place: WardPlace;
+  hasPin: boolean;
+  createdAt: Date;
+}
+/** Farms in these counties that nobody has checked, the oldest first. */
+export async function unverifiedFarms(db: Db, countyIds: number[], exceptOwners: string[]): Promise<UnverifiedFarm[]> {
+  return db
+    .select({ id: farms.id, place: wardPlace, hasPin: sql<boolean>`farms.pin IS NOT NULL`, createdAt: farms.createdAt })
+    .from(farms)
+    .innerJoin(wards, eq(wards.id, farms.wardId))
+    .innerJoin(constituencies, eq(constituencies.id, wards.constituencyId))
+    .innerJoin(counties, eq(counties.id, constituencies.countyId))
+    .where(and(inArray(counties.id, countyIds), isNull(farms.verifiedAt), notInArray(farms.ownerId, exceptOwners)))
+    .orderBy(asc(farms.id))
+    .limit(200);
+}
+
+export async function oneFarm(db: Db, id: string): Promise<{ ownerId: string; place: WardPlace } | null> {
+  const [farm] = await db.select({ ownerId: farms.ownerId }).from(farms).where(eq(farms.id, id));
+  const place = (await farmPlaces(db, [id])).get(id);
+  return farm && place ? { ownerId: farm.ownerId, place } : null;
+}
+
+/** False if someone else was faster. The database refuses the agent who signed up the owner (rule S3). */
+export async function markVerified(tx: Db, id: string, agentId: string): Promise<boolean> {
+  const { rowCount } = await tx.execute(sql`UPDATE farms SET verified_by = ${agentId}, verified_at = now() WHERE id = ${id} AND verified_at IS NULL`);
+  return (rowCount ?? 0) > 0;
 }

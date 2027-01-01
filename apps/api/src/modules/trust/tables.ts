@@ -1,7 +1,7 @@
-import { CONSEQUENCES, FLAG_KINDS, HANDLED, REPORT_KINDS, RULES, SEVERITIES } from '@mavuno/shared';
+import { CONSEQUENCES, FLAG_KINDS, HANDLED, REPORT_KINDS, RULES, SEVERITIES, TRUST_LEVELS } from '@mavuno/shared';
 import { sql } from 'drizzle-orm';
 import { doublePrecision, integer, pgTable, pgView, smallint, text, uuid } from 'drizzle-orm/pg-core';
-import { time } from '../../lib/columns.ts';
+import { bytea, time } from '../../lib/columns.ts';
 
 export const ratings = pgTable('ratings', {
   id: uuid().primaryKey().default(sql`uuidv7()`),
@@ -86,3 +86,20 @@ export const reports = pgTable('reports', {
   createdAt: time('created_at').notNull().default(sql`now()`),
 });
 export type ReportRow = typeof reports.$inferSelect;
+
+export const identityChecks = pgTable('identity_checks', {
+  id: uuid().primaryKey().default(sql`uuidv7()`),
+  userId: uuid('user_id').notNull(),
+  idNumberEncrypted: bytea('id_number_encrypted').notNull(),
+  idNumberHash: bytea('id_number_hash').notNull(),
+  status: text({ enum: ['pending', 'passed', 'failed'] }).notNull().default('pending'),
+  checkedBy: uuid('checked_by'),
+  checkedAt: time('checked_at'),
+  createdAt: time('created_at').notNull().default(sql`now()`),
+});
+
+/** What level everyone should have. The rules are in the migration that made this view. */
+export const earnedTrust = pgView('earned_trust', {
+  userId: uuid('user_id').notNull(),
+  level: text({ enum: TRUST_LEVELS }).notNull(),
+}).existing();

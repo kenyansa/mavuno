@@ -16,6 +16,7 @@ import { disputeRoutes } from './modules/disputes/index.ts';
 import { lotOf, orderRoutes, promisedPickups, referencesOf, sidesOf } from './modules/orders/index.ts';
 import { paymentRoutes } from './modules/payments/index.ts';
 import { requestRoutes } from './modules/requests/index.ts';
+import { agentRoutes } from './modules/agents/index.ts';
 import { trustRoutes } from './modules/trust/index.ts';
 import { ussdRoutes } from './modules/ussd/index.ts';
 import { farmRoutes, placesRoutes } from './modules/places/index.ts';
@@ -59,6 +60,7 @@ export async function buildApp({ db, config, logger }: Services): Promise<Fastif
   await app.register(orderRoutes, { db, keys, prefix: '/api' });
   await app.register(disputeRoutes, { db, keys, photos, prefix: '/api' });
   await app.register(trustRoutes, { db, keys, lots: { lotOf, referencesOf, sidesOf }, prefix: '/api' });
+  await app.register(agentRoutes, { db, keys, prefix: '/api' });
   await app.register(requestRoutes, { db, keys, prefix: '/api' });
   await app.register(ussdRoutes, { db, keys, prefix: '/api' });
   await app.register(matchingRoutes, { db, photos, prefix: '/api' });

@@ -53,7 +53,7 @@ export const sendReportSchema = z.union([
 ]);
 export type SendReport = z.infer<typeof sendReportSchema>;
 
-export const FLAG_KINDS = ['same_payout_phone', 'repeat_pair', 'cancels_after_contact', 'never_accepts', 'copied_photo'] as const;
+export const FLAG_KINDS = ['same_id', 'same_payout_phone', 'repeat_pair', 'cancels_after_contact', 'never_accepts', 'copied_photo'] as const;
 export type FlagKind = (typeof FLAG_KINDS)[number];
 export const HANDLED = ['dismissed', 'acted_on'] as const;
 export type Handled = (typeof HANDLED)[number];

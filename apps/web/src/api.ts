@@ -1,11 +1,16 @@
 import {
   adminProductSchema,
+  agentSchema,
   apiErrorSchema,
   bookingSchema,
   conductQueueSchema,
   disputeQueueSchema,
+  farmDetailsSchema,
   farmSchema,
+  farmToVerifySchema,
   harvestMapSchema,
+  identityDetailsSchema,
+  identityQueueSchema,
   listingPageSchema,
   meSchema,
   moneyAttentionSchema,
@@ -14,6 +19,7 @@ import {
   myRatingsSchema,
   myRequestSchema,
   myStandingSchema,
+  myTrustSchema,
   nearbyRequestSchema,
   orderSchema,
   orderTermsSchema,
@@ -48,6 +54,7 @@ import {
   type Pickup,
   type PlaceOrder,
   type Rate,
+  type RegisterFarmer,
   type RegisterInput,
   type ReportProblem,
   type SaveFarm,
@@ -56,6 +63,7 @@ import {
   type SendReport,
   type Side,
   type SuggestInput,
+  type VerifyFarm,
 } from '@mavuno/shared';
 import { queryOptions } from '@tanstack/react-query';
 import { z } from 'zod';
@@ -148,6 +156,13 @@ export const api = {
   handle: (what: 'reports' | 'flags', id: string, result: Handled) => call(z.null(), 'POST', `/admin/${what}/${id}`, { result }),
   openDetails: (userId: string, reason: string) => call(personDetailsSchema, 'POST', `/admin/people/${userId}/details`, { reason }),
   personOfLot: (lotId: string, side: Side) => call(z.object({ id: z.string() }), 'GET', `/admin/lots/${lotId}/people/${side}`),
+  sendIdentity: (idNumber: string) => call(z.null(), 'POST', '/me/identity', { idNumber }),
+  openIdentity: (id: string, reason: string) => call(identityDetailsSchema, 'POST', `/admin/identity/${id}/details`, { reason }),
+  checkIdentity: (id: string, passed: boolean) => call(z.null(), 'POST', `/admin/identity/${id}`, { passed }),
+  registerFarmer: (input: RegisterFarmer) => call(z.null(), 'POST', '/agent/farmers', input),
+  openFarm: (id: string, reason: string) => call(farmDetailsSchema, 'POST', `/agent/farms/${id}/details`, { reason }),
+  verifyFarm: (id: string, input: VerifyFarm) => call(z.null(), 'POST', `/agent/farms/${id}/verify`, input),
+  assignCounties: (id: string, countyIds: number[]) => call(z.null(), 'PUT', `/admin/agents/${id}/counties`, { countyIds }),
   postRequest: (input: SaveRequest) => call(z.object({ id: z.string() }), 'POST', '/me/requests', input),
   withdrawRequest: (id: string) => call(z.null(), 'POST', `/me/requests/${id}/withdraw`),
   acceptOffers: (id: string, input: AcceptOffers) => call(z.object({ id: z.string() }), 'POST', `/me/requests/${id}/accept`, input),
@@ -250,6 +265,11 @@ export const myDisputeQuery = (lotId: string) =>
   queryOptions({ queryKey: ['dispute', lotId], queryFn: () => call(myDisputeSchema, 'GET', `/me/lots/${lotId}/dispute`), staleTime: 0 });
 export const myRatingsQuery = queryOptions({ queryKey: ['ratings'], queryFn: () => call(myRatingsSchema, 'GET', '/me/ratings'), staleTime: 0 });
 export const standingQuery = queryOptions({ queryKey: ['standing'], queryFn: () => call(myStandingSchema, 'GET', '/me/standing'), staleTime: 0 });
+export const trustQuery = queryOptions({ queryKey: ['trust'], queryFn: () => call(myTrustSchema, 'GET', '/me/trust'), staleTime: 0 });
+export const identityQuery = queryOptions({ queryKey: ['admin', 'identity'], queryFn: () => call(identityQueueSchema, 'GET', '/admin/identity'), staleTime: 0 });
+export const agentsQuery = queryOptions({ queryKey: ['admin', 'agents'], queryFn: () => call(z.array(agentSchema), 'GET', '/admin/agents'), staleTime: 0 });
+export const agentCountiesQuery = queryOptions({ queryKey: ['agent', 'counties'], queryFn: () => call(z.array(placeSchema), 'GET', '/agent/counties'), staleTime: 0 });
+export const agentFarmsQuery = queryOptions({ queryKey: ['agent', 'farms'], queryFn: () => call(z.array(farmToVerifySchema), 'GET', '/agent/farms'), staleTime: 0 });
 export const conductQuery = queryOptions({ queryKey: ['admin', 'conduct'], queryFn: () => call(conductQueueSchema, 'GET', '/admin/conduct'), staleTime: 0 });
 export const personQuery = (id: string) =>
   queryOptions({ queryKey: [...conductQuery.queryKey, id], queryFn: () => call(personSchema, 'GET', `/admin/people/${id}`), staleTime: 0 });

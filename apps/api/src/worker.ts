@@ -12,7 +12,7 @@ import { expireHolds, expireOffers, moneyEvents, oftenCancel, repeatedPairs, war
 import { choosePaymentProvider, compareWithMpesa, moveMoney } from './modules/payments/index.ts';
 import { advanceDisputes } from './modules/disputes/index.ts';
 import { expireRequests, neverAccept } from './modules/requests/index.ts';
-import { endLimits, raiseFlags } from './modules/trust/index.ts';
+import { endLimits, raiseFlags, refreshTrust } from './modules/trust/index.ts';
 import { cleanUpUssd } from './modules/ussd/index.ts';
 import { africasTalkingMessages, cleanUpMessages, deliverMessages, fakeMessageProvider } from './modules/notifications/index.ts';
 
@@ -46,6 +46,14 @@ await boss.work('expire-listings', async () => {
   const requests = await expireRequests(db, keys);
   const freed = await endLimits(db);
   if (expired || requests || freed) logger.info({ expired, requests, freed }, 'Listings, requests and limits ended');
+});
+
+// A badge can be lost too, so everything that it rests on is looked at again.
+await boss.createQueue('refresh-trust');
+await boss.schedule('refresh-trust', '*/10 * * * *');
+await boss.work('refresh-trust', async () => {
+  const changed = await refreshTrust(db);
+  if (changed) logger.info({ changed }, 'Trust levels changed');
 });
 
 await boss.createQueue('raise-flags');

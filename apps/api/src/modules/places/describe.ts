@@ -1,5 +1,5 @@
 import type { Point, WardPlace } from '@mavuno/shared';
-import { eq, inArray, sql } from 'drizzle-orm';
+import { asc, eq, inArray, sql } from 'drizzle-orm';
 import type { Db } from '../../lib/db.ts';
 import { constituencies, counties, wards } from './tables.ts';
 
@@ -61,4 +61,8 @@ export async function nearbyWards(db: Db, wardIds: number[], km: number): Promis
     WHERE ${inArray(sql`a.id`, wardIds)} AND ${inArray(sql`b.id`, wardIds)}`);
   const pairs = new Set(rows.map((row) => `${row.a} ${row.b}`));
   return (a, b) => pairs.has(`${a} ${b}`);
+}
+
+export async function countyNames(db: Db, ids: number[]): Promise<{ id: number; name: string }[]> {
+  return db.select({ id: counties.id, name: counties.name }).from(counties).where(inArray(counties.id, ids)).orderBy(asc(counties.name));
 }

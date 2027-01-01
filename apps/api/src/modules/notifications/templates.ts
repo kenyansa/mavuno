@@ -52,6 +52,8 @@ export interface Messages {
   strike_removed: { params: { rule: string }; secret: null };
   strike_upheld: { params: { rule: string }; secret: null };
   listing_hidden: { params: ProductNames; secret: null };
+  /** phone is that of our support, and not secret. */
+  farmer_registered: { params: { phone: string }; secret: null };
 }
 /** What a buyer asked for. */
 type Asked = ProductNames & { quantity: number; county: string; neededBy: string };
@@ -239,6 +241,10 @@ export const templates: { [Name in Template]: Record<Language, Writer<Name>> } =
   strike_upheld: {
     en: ({ rule }) => `Mavuno: someone else looked at your appeal about rule ${rule}. The decision stays. See why under "My standing" on Mavuno.`,
     sw: ({ rule }) => `Mavuno: mhudumu mwingine ameangalia rufaa yako kuhusu kanuni ${rule}. Uamuzi haubadiliki. Ona sababu: "Hali yangu", Mavuno.`,
+  },
+  farmer_registered: {
+    en: ({ phone }) => `Mavuno: our agent has signed you up. It is free, and so is checking your farm. Never pay an agent. If one asks for money, call ${phone}.`,
+    sw: ({ phone }) => `Mavuno: wakala wetu amekusajili. Ni bure, na kukaguliwa shamba pia ni bure. Usimlipe wakala. Akiomba pesa, piga ${phone}.`,
   },
   listing_hidden: {
     en: ({ nameEn }) => `Mavuno: someone reported that your ${nameEn} may not be safe to eat. New buyers cannot see it until we have looked into it.`,
