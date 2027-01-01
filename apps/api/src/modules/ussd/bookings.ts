@@ -1,4 +1,5 @@
-import { clockInKenya, formatCents, type Booking } from '@mavuno/shared';
+import { clockInKenya, FARMER_PROBLEMS, formatCents, reportProblemSchema, type Booking } from '@mavuno/shared';
+import { reportProblem } from '../disputes/index.ts';
 import { answerLot, handOver, myBookings } from '../orders/index.ts';
 import { readCount } from './read-input.ts';
 import { inWords, type Next, type Step, type Visit } from './screens.ts';
@@ -51,6 +52,33 @@ export const bookingSteps: Record<string, Step> = {
       choices: t.offeredItems.map((text, index) => ({ text, pick: () => say(index === 0) })),
     };
   },
+
+  report: async (visit) => {
+    const { t } = visit;
+    const now = new Date().toISOString();
+    const possible = (await openBookings(visit)).filter((one) => one.status === 'booked' && one.reportFrom <= now);
+    if (!possible.length) return { end: t.noReport };
+    return {
+      title: t.whichReport,
+      choices: possible.map((one) => ({
+        text: `${one.reference} ${one.quantity} x ${visit.name(one.names.product)}`,
+        pick: () => ({ step: 'report.kind', answers: { bookingId: one.id } }),
+      })),
+    };
+  },
+  'report.kind': ({ t, answers }) => ({
+    title: t.whatProblem,
+    choices: FARMER_PROBLEMS.map((problem) => ({ text: t.problems[problem], pick: () => ({ step: 'report.words', answers: { ...answers, problem } }) })),
+  }),
+  'report.words': ({ db, keys, farmer, t, answers }) => ({
+    title: t.problemWords,
+    read: async (reason) => {
+      const checked = reportProblemSchema.safeParse({ kind: answers.problem, reason });
+      if (!checked.success) return { problem: t.problemWrong };
+      await reportProblem(db, keys, farmer.id, answers.bookingId ?? '', checked.data);
+      return { end: t.reported };
+    },
+  }),
 
   handover: async (visit) => {
     const { t } = visit;

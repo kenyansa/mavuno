@@ -1,4 +1,4 @@
-import type { Language, Product } from '@mavuno/shared';
+import type { Language, Problem, Product } from '@mavuno/shared';
 import type { Keys } from '../../lib/crypto.ts';
 import type { Db } from '../../lib/db.ts';
 import type { Texts } from './text.ts';
@@ -26,6 +26,7 @@ export interface Answers {
   /** Answers to the questions of the product. */
   asked?: Record<string, string | number>;
   bookingId?: string;
+  problem?: Problem;
   requestId?: string;
   listingId?: string;
   farmId?: string;
