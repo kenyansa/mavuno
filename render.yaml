@@ -1,0 +1,41 @@
+# The demo on Render: one container and one database. How to set it up is in docs/render.md.
+# yaml-language-server: $schema=https://render.com/schema/render.yaml.json
+databases:
+  - name: mavuno-db
+    plan: free
+    region: frankfurt
+    databaseName: mavuno
+    user: mavuno_owner
+    postgresMajorVersion: "18"
+    # Only from inside Render.
+    ipAllowList: []
+
+services:
+  - type: web
+    name: mavuno
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: infra/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    # Only what has passed all checks on GitHub.
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: OWNER_DATABASE_URL
+        fromDatabase:
+          name: mavuno-db
+          property: connectionString
+      # Render makes both up once, and keeps them.
+      - key: APP_DB_PASSWORD
+        generateValue: true
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DEMO
+        value: "on"
+      - key: FAKE_SMS_FILE
+        value: /data/sms.jsonl
+      - key: FAKE_MPESA_FILE
+        value: /data/mpesa.jsonl
+      - key: PHOTO_FOLDER
+        value: /photos
