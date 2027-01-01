@@ -146,7 +146,8 @@ describe('consequences', () => {
 
   test('two strikes at the same moment count each other', async () => {
     const buyer = await person('buyer');
-    const tries = await Promise.all([support, otherSupport].map((who) => strike(who, buyer, 'minor')));
+    // Both have seen a page that says "warning", before either of them sends it.
+    const tries = await Promise.all([support, otherSupport].map((who) => strike(who, buyer, 'minor', { consequence: 'warning' })));
     expect(tries.map((one) => one.status).toSorted()).toEqual([204, 409]);
   });
 
