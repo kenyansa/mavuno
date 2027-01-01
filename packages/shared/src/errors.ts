@@ -50,6 +50,8 @@ export const ERROR_CODES = [
   'too_early_to_report',
   'dispute_changed',
   'needs_other_person',
+  'already_rated',
+  'rating_closed',
   'authenticator_wrong',
   'authenticator_expired',
 ] as const;

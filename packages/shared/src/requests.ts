@@ -4,6 +4,7 @@ import { daySchema } from './dates.ts';
 import { MAX_QUANTITY, namesSchema } from './listings.ts';
 import { pickupSchema } from './orders.ts';
 import { wardIdSchema, wardPlaceSchema } from './places.ts';
+import { recordSchema } from './trust.ts';
 
 export const REQUEST_STATUSES = ['open', 'fulfilled', 'expired', 'withdrawn'] as const;
 export const OFFER_STATUSES = ['pending', 'accepted', 'declined', 'withdrawn', 'expired'] as const;
@@ -70,6 +71,7 @@ export const offerToBuyerSchema = offerSchema.extend({
   harvestFrom: daySchema,
   lastPickupDate: daySchema,
   trustLevel: z.enum(['new', 'verified', 'trusted']),
+  record: recordSchema,
 });
 export type OfferToBuyer = z.infer<typeof offerToBuyerSchema>;
 

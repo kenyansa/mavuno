@@ -61,6 +61,7 @@ const schemas = {
   appeal_days: count,
   dispute_photos_per_person: count.max(10),
   large_refund_cents: wholeShillings,
+  rating_days: count,
   open_order_cents_new: wholeShillings,
   open_order_cents_verified: wholeShillings,
   open_order_cents_trusted: wholeShillings,

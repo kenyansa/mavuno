@@ -67,11 +67,11 @@ async function rank(db: Db, search: Search, asked: Need, userId: string | null, 
   // Fractions are fine here: they only decide the order, and nobody pays them.
   const { rows } = await db.execute<Ranked>(sql`
     WITH found AS (
-      SELECT id, farmer_id, ward_id, unit_grams, quantity_free, trust_level,
+      SELECT id, farmer_id, ward_id, unit_grams, quantity_free, trust_level, kept, broken,
              ST_Distance(ward_centre, ${here}) AS metres,
              price_per_unit_cents::float8 / unit_grams AS price,
              ${need === null ? sql`1::float8` : sql`${amount} / ${need}::float8`} AS share
-      FROM searchable_listings
+      FROM searchable_listings JOIN user_records ON user_id = farmer_id
       WHERE product_id = ${search.productId}
         AND last_pickup_date >= ${search.from ?? todayInKenya()}
         ${search.to ? sql`AND harvest_from <= ${search.to}` : sql``}
@@ -91,7 +91,8 @@ async function rank(db: Db, search: Search, asked: Need, userId: string | null, 
     ORDER BY ${weights.match_weight_distance}::int * greatest(0, 1 - metres / ${farthest}::float8)
            + ${weights.match_weight_price}::int * least_price / price
            + ${weights.match_weight_reliability}::int
-             * CASE trust_level WHEN 'trusted' THEN 1 WHEN 'verified' THEN 0.5 ELSE 0 END
+             -- Half for the badge, half for the record. Without a record it is in the middle, and one booking moves it only a little.
+             * (CASE trust_level WHEN 'trusted' THEN 1 WHEN 'verified' THEN 0.5 ELSE 0 END + (kept + 1.0) / (kept + broken + 2)) / 2
            + ${weights.match_weight_quantity}::int * least(1, share) DESC,
            -- The older listing first, so that the order stays the same from one search to the next.
            id

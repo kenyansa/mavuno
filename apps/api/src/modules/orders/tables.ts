@@ -40,5 +40,7 @@ export const lots = pgTable('lots', {
   disputedAt: time('disputed_at'),
   status: text({ enum: LOT_STATUSES }).notNull().default('offered'),
   endedAt: time('ended_at'),
+  brokenBy: text('broken_by', { enum: ['buyer', 'farmer', 'both'] }),
 });
 export type LotRow = typeof lots.$inferSelect;
+export type BrokenBy = LotRow['brokenBy'];

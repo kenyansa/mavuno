@@ -120,3 +120,13 @@ export function shareOut({ depositCents, feeCents }: { depositCents: number; fee
   const feeBack = Math.round((feeCents * depositBack) / depositCents / 100) * 100;
   return { farmerCents: farmerShareCents, depositBack, feeBack, buyerCents: depositBack + feeBack };
 }
+
+/** Who broke the agreement, going by what was reported and how it was decided. It counts in their reliability. */
+export function brokenBy(kind: Problem, outcome: Outcome): Side | 'both' | null {
+  // Nobody said what happened, so nobody can be blamed for it.
+  if (kind === 'no_answer') return null;
+  if (outcome === 'split') return 'both';
+  if (outcome === 'refunded') return 'farmer';
+  // The farmer won. Only a buyer who was reported had done something wrong: the others had merely complained.
+  return kind === 'no_show' || kind === 'price_pushed' ? 'buyer' : null;
+}

@@ -1,5 +1,5 @@
 import type { LotStatus } from '@mavuno/shared';
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, or, sql } from 'drizzle-orm';
 import type { Db } from '../../lib/db.ts';
 import { Refusal } from '../../lib/errors.ts';
 import { audit } from '../audit/index.ts';
@@ -60,6 +60,15 @@ export async function moveLot(tx: Db, lot: LotRow, { actorId, to, change = {}, r
     ...(reason ? { reason } : {}),
     ...(details ? { details } : {}),
   });
+}
+
+/** A lot that one of its two sides may say something about. Anyone else is told that there is none. */
+export async function endedLot(db: Db, userId: string, id: string) {
+  const [lot] = await db
+    .select({ buyerId: lots.buyerId, farmerId: lots.farmerId, status: lots.status, endedAt: lots.endedAt })
+    .from(lots)
+    .where(and(eq(lots.id, id), or(eq(lots.buyerId, userId), eq(lots.farmerId, userId))));
+  return lot ?? null;
 }
 
 /** The days on which someone may still come to a listing's farm. */

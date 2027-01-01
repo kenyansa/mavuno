@@ -40,6 +40,7 @@ const found = async (slug: string, more: Record<string, string | number> = {}) =
 
 beforeEach(async () => {
   await owner.query('DELETE FROM listing_photos');
+  await owner.query('DELETE FROM lots');
   await owner.query('DELETE FROM listings');
   await owner.query(`UPDATE settings SET value = '50' WHERE key = 'search_results'`);
 });
@@ -138,6 +139,21 @@ describe('the order of the results', () => {
     const { matches } = await find('maize-dry', { quantity: 100, unitId });
     expect(idsOf(matches)).toEqual([trusted.id, large.id, plain.id]);
     expect(matches.map((match) => match.reasons.includes('has_all'))).toEqual([false, true, false]);
+  });
+
+  test('someone who breaks what they agreed comes later', async () => {
+    const [first, second] = [await add(maize()), await add(maize())];
+    expect(await found('maize-dry')).toEqual([first.id, second.id]);
+    const buyer = await add(maize({ status: 'withdrawn' }));
+    await owner.query(
+      `WITH bought AS (INSERT INTO orders (reference, buyer_id, fee_rate_bps, fee_minimum_cents, deposit_rate_bps)
+                       VALUES ('MV-BRKEN', $1, 300, 5000, 1000) RETURNING id)
+       INSERT INTO lots (order_id, buyer_id, listing_id, farmer_id, quantity, unit_grams, price_per_unit_cents, deposit_cents, fee_cents,
+                         pickup_at, respond_by, accepted_at, status, ended_at, broken_by)
+       SELECT id, $1, $2, $3, 1, 90000, 400000, 40000, 12000, now(), now(), now(), 'cancelled_by_farmer', now(), 'farmer' FROM bought`,
+      [buyer.farmerId, first.id, first.farmerId],
+    );
+    expect(await found('maize-dry')).toEqual([second.id, first.id]);
   });
 
   test('the weights are settings', async () => {

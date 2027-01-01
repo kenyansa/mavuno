@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { daySchema } from './dates.ts';
 import { answersSchema, listingDates, MAX_QUANTITY, namesSchema } from './listings.ts';
 import { pointSchema, wardPlaceSchema } from './places.ts';
+import { recordSchema } from './trust.ts';
 
 const id = z.coerce.number().int().min(1).max(2_147_483_647);
 export const searchWardSchema = z.coerce.number().int().min(1).max(32_767);
@@ -49,6 +50,8 @@ export const publicListingSchema = z.object({
   wardCentre: pointSchema,
   farmVerified: z.boolean(),
   trustLevel: z.enum(['new', 'verified', 'trusted']),
+  /** Of the farmer. */
+  record: recordSchema,
 });
 export type PublicListing = z.infer<typeof publicListingSchema>;
 
