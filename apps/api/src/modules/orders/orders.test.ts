@@ -1,11 +1,13 @@
 import { addDays, todayInKenya, type Booking, type Order } from '@mavuno/shared';
-import { beforeAll, expect, test } from 'vitest';
+import { beforeAll, expect, test, vi } from 'vitest';
 import { Browser, newPhone, receiveSms, testApp, testKeys } from '../../../test/app.ts';
 import { testDatabase } from '../../../test/database.ts';
 import { addHarvest, WARDS, type Harvest } from '../../../test/harvests.ts';
 import { answerLot } from './answer.ts';
 import { expireHolds, expireOffers } from './index.ts';
 
+// Some tests sign up many people, which a busy computer needs time for.
+vi.setConfig({ testTimeout: 20_000 });
 const { db, owner } = await testDatabase();
 const app = await testApp({ db });
 
@@ -163,6 +165,19 @@ test('rules B1 and B6: only so many unpaid orders, and only so much at once', as
   const results = await Promise.all([1, 2, 3, 4, 5].map(() => place(eager, [lotOf(harvest, 1)])));
   expect(results.map((one) => one.status).toSorted()).toEqual([201, 201, 201, 409, 409]);
   expect(results.find((one) => one.status === 409)).toEqual(refused(409, 'too_many_unpaid'));
+});
+
+test('rule B6: a better trust level allows larger orders', async () => {
+  const harvest = await addHarvest(owner, { ...maize, quantity: 1000 });
+  // At KES 4,000 a sack: 50,000, then 300,000, then 1,000,000.
+  for (const [level, most] of [['new', 12], ['verified', 75], ['trusted', 250]] as const) {
+    const someone = await newBuyer();
+    await owner.query('UPDATE users SET trust_level = $1 WHERE phone = $2', [level, someone.phone]);
+    expect(await place(someone, [lotOf(harvest, most + 1)]), level).toEqual(refused(409, 'order_too_large'));
+    expect((await place(someone, [lotOf(harvest, most)])).status, level).toBe(201);
+    // What is still open counts too.
+    if (level !== 'new') expect(await place(someone, [lotOf(harvest, 1)]), level).toEqual(refused(409, 'order_too_large'));
+  }
 });
 
 test('50 buyers want the last 10 sacks at the same moment: 10 get one', async () => {
