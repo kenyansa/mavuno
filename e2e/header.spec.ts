@@ -1,3 +1,4 @@
+import { todayInKenya } from '@mavuno/shared';
 import { expect, test } from '@playwright/test';
 import { newPhone, signUp } from './helpers.ts';
 
@@ -26,4 +27,16 @@ test('the header stays on one line, on the smallest phones too', async ({ page }
   await fits();
   await signUp(page, newPhone());
   await fits();
+});
+
+test('on a wide screen the header reaches both edges, and the footer is in the middle', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 900 });
+  await page.goto('/');
+  const logo = await page.locator('header img').boundingBox();
+  const last = await page.locator('header a').last().boundingBox();
+  expect(logo?.x).toBe(32);
+  expect((last?.x ?? 0) + (last?.width ?? 0)).toBe(1920 - 32);
+  const copyright = page.getByRole('contentinfo').getByText(`© ${todayInKenya().slice(0, 4)} Mavuno`);
+  const box = await copyright.boundingBox();
+  expect(Math.abs((box?.x ?? 0) + (box?.width ?? 0) / 2 - 960)).toBeLessThan(2);
 });
