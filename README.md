@@ -80,6 +80,7 @@ npm run test:e2e      # in a browser, with accessibility checks
 
 ## Read more
 
+- [Putting the demo on Render](docs/render.md)
 - [Database design](docs/database.md), written to be learned from
 - [Decisions](docs/adr)
 - [Where the ward data comes from](apps/api/data/places/README.md)
