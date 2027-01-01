@@ -4,6 +4,7 @@ export * from './catalogue.ts';
 export * from './conduct.ts';
 export * from './contacts.ts';
 export * from './dates.ts';
+export * from './demo.ts';
 export * from './disputes.ts';
 export * from './errors.ts';
 export * from './listings.ts';

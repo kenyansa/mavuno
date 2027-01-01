@@ -78,6 +78,8 @@ async function rank(db: Db, search: Search, asked: Need, userId: string | null, 
         ${search.varietyId === undefined ? sql`` : sql`AND variety_id = ${search.varietyId}`}
         ${onlyUnit === null ? sql`` : sql`AND unit_id = ${onlyUnit}`}
         ${limitKm === null ? sql`` : sql`AND ST_DWithin(ward_centre, ${here}, ${limitKm * 1000})`}
+        -- In the demo, visitors find the harvests of their own cast, never of another.
+        AND (cast_id IS NULL OR cast_id = cast_of(${userId}::uuid))
         ${userId === null ? sql`` : sql`AND farmer_id <> ${userId}`}
     ), compared AS (
       SELECT *, min(metres) OVER () AS least_metres, min(price) OVER () AS least_price, count(*) OVER ()::int AS total

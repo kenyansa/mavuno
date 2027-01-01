@@ -11,6 +11,7 @@ import { handleErrors } from './lib/errors.ts';
 import { accountRoutes, checkAccess } from './modules/accounts/index.ts';
 import { catalogueRoutes } from './modules/catalogue/index.ts';
 import { diskPhotoStore, listingRoutes } from './modules/listings/index.ts';
+import { demoRoutes, guardDemoStaff } from './modules/demo/index.ts';
 import { matchingRoutes } from './modules/matching/index.ts';
 import { disputeRoutes } from './modules/disputes/index.ts';
 import { lotOf, orderRoutes, promisedPickups, referencesOf, sidesOf } from './modules/orders/index.ts';
@@ -39,6 +40,7 @@ export async function buildApp({ db, config, logger }: Services): Promise<Fastif
   refuseOtherSites(app, config.WEB_ORIGIN);
   await app.register(cookie);
   checkAccess(app, db);
+  if (config.DEMO) guardDemoStaff(app, db);
 
   await app.register(swagger, {
     openapi: { info: { title: 'Mavuno', version: '1' } },
@@ -64,10 +66,12 @@ export async function buildApp({ db, config, logger }: Services): Promise<Fastif
   await app.register(requestRoutes, { db, keys, prefix: '/api' });
   await app.register(ussdRoutes, { db, keys, prefix: '/api' });
   await app.register(matchingRoutes, { db, photos, prefix: '/api' });
+  const secureCookies = config.WEB_ORIGIN.startsWith('https:');
+  await app.register(demoRoutes, { db, keys, isOn: config.DEMO, secureCookies, prefix: '/api' });
   await app.register(accountRoutes, {
     db,
     keys,
-    secureCookies: config.WEB_ORIGIN.startsWith('https:'),
+    secureCookies,
     prefix: '/api',
   });
   return app;

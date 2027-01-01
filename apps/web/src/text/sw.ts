@@ -857,6 +857,7 @@ export const sw: Words = {
     not_your_county: 'Unaweza kusajili wakulima wa kaunti unazofanyia kazi tu.',
     authenticator_wrong: 'Nambari hiyo si sahihi, au imeshatumika. Subiri inayofuata ujaribu tena.',
     authenticator_expired: 'Umejaribu mara nyingi mno, au muda umepita. Anza tena kwa namba yako ya simu.',
+    demo_busy: 'Watu wengi wanajaribu onyesho sasa hivi. Jaribu tena baadaye kidogo.',
     offline: 'Hatukuweza kufikia Mavuno. Angalia mtandao wako ujaribu tena.',
   },
 };

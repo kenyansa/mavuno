@@ -5,8 +5,8 @@ import { hmac, same, type Keys } from '../../lib/crypto.ts';
 // short to fill in a form or set up an app, so it is swapped for a pass. Nothing is saved about people
 // who never finish.
 
-/** What a pass is for, and so what its value is: a phone number to register, or a member of staff. */
-type Purpose = 'sign-up' | 'staff';
+/** What a pass is for, and so what its value is: a phone number to register, a member of staff, or a visitor's cast. */
+type Purpose = 'sign-up' | 'staff' | 'demo';
 
 const passSchema = z.object({ purpose: z.string(), value: z.string(), until: z.number() });
 

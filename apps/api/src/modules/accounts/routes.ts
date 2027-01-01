@@ -19,7 +19,7 @@ import { Refusal } from '../../lib/errors.ts';
 import { readSettings } from '../admin/index.ts';
 import { audit } from '../audit/index.ts';
 import { describeWard } from '../places/index.ts';
-import { SESSION_COOKIE } from './access.ts';
+import { keepSession, SESSION_COOKIE } from './access.ts';
 import { signedIn } from '../../lib/access.ts';
 import { askForAuthenticator, checkAuthenticator } from './authenticator.ts';
 import { checkCode, sendCode, useCode } from './codes.ts';
@@ -40,8 +40,7 @@ interface Options {
 
 export const accountRoutes: FastifyPluginAsyncZod<Options> = async (app, { db, keys, secureCookies }) => {
   const cookie = { httpOnly: true, sameSite: 'lax', secure: secureCookies } as const;
-  const setSession = (reply: FastifyReply, { token, seconds }: NewSession) =>
-    reply.setCookie(SESSION_COOKIE, token, { ...cookie, path: '/', maxAge: seconds });
+  const setSession = (reply: FastifyReply, session: NewSession) => keepSession(reply, session, secureCookies);
 
   async function me(token: string): Promise<Me> {
     const user = signedIn(await findSession(db, token));

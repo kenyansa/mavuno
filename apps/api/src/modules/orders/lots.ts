@@ -86,3 +86,13 @@ export async function promisedPickups(tx: Db, listingId: string): Promise<{ firs
     .where(and(eq(lots.listingId, listingId), inArray(lots.status, [...OPEN])));
   return days?.first && days.last ? { first: days.first, last: days.last } : null;
 }
+
+/** For the demo's visitors, who cannot wait for the day: a booked pickup was two hours ago. */
+export async function bringForward(db: Db, id: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    const { rowCount } = await changeLots(tx)
+      .set({ pickupAt: sql`now() - interval '2 hours'` })
+      .where(and(eq(lots.id, id), eq(lots.status, 'booked'), sql`${lots.pickupAt} > now()`));
+    if (rowCount) await audit(tx, { actorId: null, action: 'lot.brought_forward', entityType: 'lot', entityId: id });
+  });
+}

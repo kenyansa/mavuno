@@ -6,8 +6,8 @@ import { audit } from '../audit/index.ts';
 import { startSession, type NewSession } from './sessions.ts';
 import { userRoles } from './tables.ts';
 
-/** Creates the account and signs it in. The phone number must have been verified. */
-export async function register(db: Db, phone: string, input: Registration): Promise<NewSession> {
+/** Creates the account of someone who has proven their phone number. */
+export async function addTrader(db: Db, phone: string, input: Registration): Promise<string> {
   try {
     return await db.transaction(async (tx) => {
       const { rows } = await tx.execute<{ id: string }>(sql`
@@ -26,7 +26,7 @@ export async function register(db: Db, phone: string, input: Registration): Prom
         toStatus: 'active',
         details: { roles: input.roles, rulesVersion: input.rulesVersion },
       });
-      return startSession(tx, id, 'trader');
+      return id;
     });
   } catch (error) {
     const constraint = brokenConstraint(error);
@@ -36,6 +36,10 @@ export async function register(db: Db, phone: string, input: Registration): Prom
     throw error;
   }
 }
+
+/** Creates the account and signs it in. */
+export const register = (db: Db, phone: string, input: Registration): Promise<NewSession> =>
+  db.transaction(async (tx) => startSession(tx, await addTrader(tx, phone, input), 'trader'));
 
 /** An account that an agent makes for a farmer. The number still has to be proven by whoever holds the phone. */
 export async function addFarmer(tx: Db, agentId: string, farmer: Pick<RegisterFarmer, 'name' | 'phone' | 'wardId' | 'language'>): Promise<string> {

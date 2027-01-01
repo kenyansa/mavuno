@@ -62,6 +62,7 @@ export const ERROR_CODES = [
   'not_your_county',
   'authenticator_wrong',
   'authenticator_expired',
+  'demo_busy',
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];

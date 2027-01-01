@@ -1,5 +1,5 @@
 import { shareOut, type Dispute, type DisputeAction, type DisputedLot, type DisputeQueue, type MyDispute, type Side, type StaffDispute } from '@mavuno/shared';
-import { and, asc, eq, ne } from 'drizzle-orm';
+import { and, asc, eq, ne, sql } from 'drizzle-orm';
 import type { Db } from '../../lib/db.ts';
 import { Refusal } from '../../lib/errors.ts';
 import type { PhotoStore } from '../listings/index.ts';
@@ -55,13 +55,21 @@ export async function myDispute(db: Db, userId: string, lotId: string): Promise<
 }
 
 /** What support has to decide, the most urgent first. */
-export async function disputeQueue(db: Db): Promise<DisputeQueue> {
-  const rows = await db.select().from(disputes).where(ne(disputes.status, 'closed')).orderBy(asc(disputes.decisionDueAt), asc(disputes.id)).limit(200);
+export async function disputeQueue(db: Db, staffId: string): Promise<DisputeQueue> {
+  // The demo's visitors see those of their own cast only, and our own people none of them.
+  const isTheirs = sql`cast_of(${disputes.farmerId}) IS NOT DISTINCT FROM cast_of(${staffId})`;
+  const rows = await db.select().from(disputes).where(and(ne(disputes.status, 'closed'), isTheirs)).orderBy(asc(disputes.decisionDueAt), asc(disputes.id)).limit(200);
   const lots = await lotsInWords(db, rows.map((row) => row.lotId));
   return rows.map(({ id, lotId, kind, status, decisionDueAt, createdAt }) => ({
     id, kind, status, reference: lots.get(lotId)?.reference ?? '',
     decisionDueAt: decisionDueAt?.toISOString() ?? null, createdAt: createdAt.toISOString(),
   }));
+}
+
+/** Who the two sides of a dispute are. */
+export async function disputeBetween(db: Db, id: string): Promise<{ buyerId: string; farmerId: string } | null> {
+  const [row] = await db.select({ buyerId: disputes.buyerId, farmerId: disputes.farmerId }).from(disputes).where(eq(disputes.id, id));
+  return row ?? null;
 }
 
 export async function staffDispute(db: Db, staffId: string, id: string): Promise<StaffDispute> {

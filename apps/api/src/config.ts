@@ -36,6 +36,8 @@ const base = z.object({
   PORT: z.coerce.number().int().default(4200),
   /** Addresses of the proxy in front of the API, such as `uniquelocal`. Wrong, and anyone can fake their own. */
   TRUST_PROXY: z.string().optional(),
+  /** Lets visitors become made-up people without a code. See docs/adr/0009. */
+  DEMO: z.stringbool().default(false),
 });
 
 export type Config = z.infer<typeof base> &
@@ -47,6 +49,10 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): Config {
   // Chosen here, because a union would not say which setting is wrong.
   const mpesa = (env['MPESA_PROVIDER'] === 'daraja' ? darajaMpesa : fakeMpesa).safeParse(env);
   const sms = (env['SMS_PROVIDER'] === 'africastalking' ? africasTalkingSms : fakeSms).safeParse(env);
+  // Nothing that reaches a real phone may be open to people who never proved theirs.
+  if (general.data?.DEMO && (mpesa.data?.MPESA_PROVIDER !== 'fake' || sms.data?.SMS_PROVIDER !== 'fake')) {
+    throw new Error('DEMO works only with the fake M-Pesa and the fake SMS. See .env.example.');
+  }
   if (general.success && mpesa.success && sms.success) return { ...general.data, ...mpesa.data, ...sms.data };
   // Names only: the values are secrets.
   const issues = [general, mpesa, sms].flatMap((part) => part.error?.issues ?? []);

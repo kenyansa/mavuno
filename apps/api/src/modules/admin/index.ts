@@ -80,6 +80,8 @@ const schemas = {
   open_order_cents_trusted: wholeShillings,
   harvest_map_weeks: count.max(26),
   harvest_map_fewest_farmers: count.min(5),
+  demo_hours: count,
+  demo_visitors_per_hour: count,
 };
 
 type Settings = { [Key in keyof typeof schemas]: z.infer<(typeof schemas)[Key]> };

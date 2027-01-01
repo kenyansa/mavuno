@@ -855,6 +855,7 @@ export const en = {
     not_your_county: 'You can only sign up farmers in the counties you work in.',
     authenticator_wrong: 'That code is not right, or was used already. Wait for the next one and try again.',
     authenticator_expired: 'Too many tries, or too much time has passed. Start again with your phone number.',
+    demo_busy: 'Many people are trying the demo right now. Try again in a while.',
     offline: 'We could not reach Mavuno. Check your network and try again.',
   },
 } as const;

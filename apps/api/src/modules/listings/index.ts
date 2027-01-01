@@ -1,5 +1,5 @@
 export { diskPhotoStore, type PhotoStore } from './photo-store.ts';
-export { describeListings, myListing, myListings, type ListingInOrder } from './save.ts';
+export { createListing, describeListings, myListing, myListings, type ListingInOrder } from './save.ts';
 export { preparePicture } from './picture.ts';
 export { hideListing, sellerOf, showListing } from './hide.ts';
 export { copiedPhotos, photosOf, readPhoto } from './photos.ts';
