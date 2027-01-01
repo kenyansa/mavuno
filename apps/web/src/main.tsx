@@ -4,14 +4,19 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Route, Routes } from 'react-router';
 import { Account } from './pages/account.tsx';
+import { Agents } from './pages/admin/agents.tsx';
 import { Conduct } from './pages/admin/conduct.tsx';
 import { DisputePage } from './pages/admin/dispute.tsx';
 import { Disputes } from './pages/admin/disputes.tsx';
+import { Identity } from './pages/admin/identity.tsx';
 import { Money } from './pages/admin/money.tsx';
 import { Person } from './pages/admin/person.tsx';
 import { AdminProduct } from './pages/admin/product.tsx';
 import { AdminProducts } from './pages/admin/products.tsx';
 import { Suggestions } from './pages/admin/suggestions.tsx';
+import { FarmsToVerify } from './pages/agent/farms.tsx';
+import { RegisterFarmer } from './pages/agent/register.tsx';
+import { Badge } from './pages/badge.tsx';
 import { Listing } from './pages/buyer/listing.tsx';
 import { Order } from './pages/buyer/order.tsx';
 import { OrderForm } from './pages/buyer/order-form.tsx';
@@ -80,11 +85,16 @@ createRoot(root).render(
             <Route path="nearby/:id" element={<NearbyRequestPage />} />
             <Route path="bookings" element={<Bookings />} />
             <Route path="earnings" element={<Earnings />} />
+            <Route path="badge" element={<Badge />} />
             <Route path="standing" element={<Standing />} />
             <Route path="ratings" element={<Ratings />} />
             <Route path="problems/:id" element={<Problem />} />
             <Route path="admin/disputes" element={<Disputes />} />
             <Route path="admin/disputes/:id" element={<DisputePage />} />
+            <Route path="agent/register" element={<RegisterFarmer />} />
+            <Route path="agent/farms" element={<FarmsToVerify />} />
+            <Route path="admin/agents" element={<Agents />} />
+            <Route path="admin/identity" element={<Identity />} />
             <Route path="admin/conduct" element={<Conduct />} />
             <Route path="admin/people/:id" element={<Person />} />
             <Route path="admin/money" element={<Money />} />

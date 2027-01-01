@@ -7,6 +7,7 @@ import { api, ApiFailure, conductQuery, meQuery, personQuery } from '../../api.t
 import { FactList } from '../../parts/facts.tsx';
 import { Failure, Field, FieldError, focusFirstError, inputStyle, Submit, TextButton, typedIn } from '../../parts/form.tsx';
 import { useClock } from '../../parts/names.ts';
+import { OpenDetails } from '../../parts/open-details.tsx';
 import { Opener } from '../../parts/opener.tsx';
 import { Page } from '../../parts/page.tsx';
 import { foundByApi, foundHere, NO_PROBLEMS } from '../../parts/problems.ts';
@@ -49,7 +50,11 @@ function Details({ person }: { person: PersonPage }) {
           [t('record.title'), record(person.record)],
         ]}
       />
-      <Opener title={t('conduct.open')}><Open id={person.id} /></Opener>
+      <Opener title={t('conduct.open')}>
+        <OpenDetails open={(reason) => api.openDetails(person.id, reason)}>
+          {({ name, businessName, phone }) => <p className="font-semibold">{[name, businessName, phone].filter(Boolean).join(', ')}</p>}
+        </OpenDetails>
+      </Opener>
       <List title={t('conduct.reports')}>
         {person.reports.map((one) => (
           <li key={one.id} className="py-4">
@@ -94,15 +99,6 @@ function List({ title, children }: { title: string; children: ReactNode[] }) {
       <ul className="mt-2 divide-y divide-line/40 border-y border-line/40">{children}</ul>
     </section>
   );
-}
-
-/** Who it is, for a reason that is written down (rule S5). */
-function Open({ id }: { id: string }) {
-  const { t } = useTranslation();
-  const open = useMutation({ mutationFn: (reason: string) => api.openDetails(id, reason) });
-  if (!open.data) return <WordsForm label={t('conduct.openWhy')} hint={t('conduct.openHint')} send={t('conduct.openSend')} least={5} most={300} work={open} />;
-  const { name, businessName, phone } = open.data;
-  return <p role="status" className="font-semibold">{[name, businessName, phone].filter(Boolean).join(', ')}</p>;
 }
 
 function Handle({ what, id, status, hint }: { what: 'reports' | 'flags'; id: string; status: 'open' | 'dismissed' | 'acted_on'; hint?: string | undefined }) {

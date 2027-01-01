@@ -26,13 +26,21 @@ export function Account() {
     ...(me.businessName ? [{ name: t('account.business'), value: me.businessName }] : []),
   ];
   const decides = me.roles.includes('admin') || me.roles.includes('support');
-  const forStaff = decides ? [{ to: '/admin/disputes', text: t('dispute.list') }, { to: '/admin/conduct', text: t('conduct.list') }] : [];
+  const forStaff = [
+    ...(decides ? [
+          { to: '/admin/disputes', text: t('dispute.list') },
+          { to: '/admin/conduct', text: t('conduct.list') },
+          { to: '/admin/identity', text: t('identity.list') },
+        ] : []),
+    ...(me.roles.includes('agent') ? [{ to: '/agent/register', text: t('agent.register') }, { to: '/agent/farms', text: t('agent.farms') }] : []),
+  ];
   const menu = me.roles.includes('admin')
     ? [
         ...forStaff,
         { to: '/admin/suggestions', text: t('admin.suggestions') },
         { to: '/admin/products', text: t('admin.products') },
         { to: '/admin/money', text: t('money.title') },
+        { to: '/admin/agents', text: t('agent.list') },
       ]
     : isStaff
       ? forStaff
@@ -45,6 +53,7 @@ export function Account() {
                 { to: '/farms', text: t('farm.list') },
               ] : []),
           ...(me.roles.includes('buyer') ? [{ to: '/orders', text: t('order.list') }, { to: '/requests', text: t('request.list') }] : []),
+          { to: '/badge', text: t('badge.title') },
           { to: '/ratings', text: t('rate.mine') },
           { to: '/standing', text: t('standing.title') },
           { to: '/search', text: t('search.title') },
