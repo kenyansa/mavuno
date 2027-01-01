@@ -17,6 +17,7 @@
     "db:psql": "docker compose --env-file .env -f infra/compose.yaml exec db psql -U postgres mavuno",
     "dev": "concurrently -k -n api,worker,web \"npm run dev -w @mavuno/api\" \"npm run dev:worker -w @mavuno/api\" \"npm run dev -w @mavuno/web\"",
     "sms": "node scripts/latest-sms.ts",
+    "ussd": "npm run ussd -w @mavuno/api --",
     "docker": "docker compose --env-file .env -f infra/compose.yaml --profile app up -d --build --wait",
     "docker:sms": "docker compose --env-file .env -f infra/compose.yaml exec worker tail -n 3 /data/sms.jsonl",
     "docker:stop": "docker compose --env-file .env -f infra/compose.yaml --profile app down",

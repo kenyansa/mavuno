@@ -1,12 +1,28 @@
-import type { Language } from '@mavuno/shared';
+import type { Language, Role } from '@mavuno/shared';
 import { eq, inArray, sql } from 'drizzle-orm';
 import type { Db } from '../../lib/db.ts';
+import { mayUseAccount } from './sessions.ts';
 import { users } from './tables.ts';
 
 /** Where to send someone an SMS, and in which language. Null once they have deleted their account. */
 export async function contactOf(tx: Db, userId: string): Promise<{ phone: string; language: Language } | null> {
   const [user] = await tx.select({ phone: users.phone, language: users.language }).from(users).where(eq(users.id, userId));
   return user?.phone ? { phone: user.phone, language: user.language } : null;
+}
+
+export interface Caller {
+  id: string;
+  wardId: number;
+  language: Language;
+  roles: Role[];
+}
+/** Who has this number, if they may use their account now. */
+export async function findByPhone(db: Db, phone: string): Promise<Caller | null> {
+  const { rows } = await db.execute<Caller & Record<string, unknown>>(sql`
+    SELECT users.id, users.ward_id AS "wardId", users.language,
+           ARRAY(SELECT role FROM user_roles WHERE user_id = users.id ORDER BY role) AS roles
+    FROM users WHERE users.phone = ${phone} AND ${mayUseAccount}`);
+  return rows[0] ?? null;
 }
 
 /** Where a farmer's money goes, and until when it waits after a change of number (rule against SIM swaps). */

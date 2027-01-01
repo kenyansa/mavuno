@@ -1071,11 +1071,16 @@ Where a farmer is in the USSD menu, so they can continue after the line drops.
 | `provider_session_id` | text | **UK** |
 | `phone` | text | |
 | `user_id` | uuid? | **FK** → `users` |
-| `step` | text | |
-| `answers` | jsonb | What they typed so far |
-| `expires_at` | timestamptz | |
+| `step` | text | The screen they are on |
+| `answers` | jsonb | What they typed so far, but never a buyer's code |
+| `inputs` | integer | How many answers have been dealt with |
+| `screen` | text | The last screen, to send again if it was lost on the way |
+| `expires_at` | timestamptz | Until then, dialling again goes on from here |
+| `ended_at` | timestamptz? | |
+| `created_at` | timestamptz | |
 
-- **Index:** (`phone`, `created_at`), to find the unfinished session.
+- **Indexes:** (`phone`, `created_at`), to find the unfinished session and to count new ones; `user_id`.
+- Deleted a day after it expires, because it holds a phone number.
 
 ### `audit_log`
 Who changed what, and when. Rows can only be added.
@@ -1185,7 +1190,7 @@ WHERE orders.reference = 'MV-7K3Q9';
 
 ## 11. Which phase creates what
 
-Built so far: everything in phases 0 to 3, and requests and offers from phase 4.
+Built so far: everything in phases 0 to 3, and phase 4: requests, offers, reminders and the USSD menu.
 
 | Phase | Tables |
 |---|---|
@@ -1738,6 +1743,17 @@ ROLLBACK;
 ```
 
 Run the `UPDATE` twice before the `ROLLBACK`. The second time it finds nothing, because the row itself remembers that it was done today. The SMS is saved in `messages_out` in the same transaction, so there is never one without the other.
+
+**42. When a column of JSON is right.** `listings` has a column for each fact, because we search and check them. The answers in `ussd_sessions` are different: they are half finished, each menu has others, and nobody ever searches them. A column for each would be nearly always empty. So they are one `jsonb` value, and become real columns only when the farmer says "publish":
+
+```sql
+SELECT step, inputs, answers, answers ->> 'quantity' AS quantity
+FROM ussd_sessions ORDER BY id DESC LIMIT 5;
+```
+
+Look at what the database cannot promise here: nothing stops `quantity` from being a word, and `productId` is not a foreign key. That is the price, and the reason why nothing that lasts is kept this way.
+
+**43. A request that arrives twice.** The phone company sends everything typed so far, such as `1*2*40`, and sends it again if our answer was lost. Doing the last step twice could publish two harvests. `inputs` says how many answers were dealt with, so a repeated request finds nothing new, and gets the saved `screen` back. It is the same idea as `event_key` in the ledger: remember what was done, next to what it changed, in the same transaction.
 
 ### Check yourself
 

@@ -20,6 +20,7 @@ npm run db           # starts PostgreSQL
 npm run db:migrate   # makes the tables, loads counties and wards
 npm run dev          # http://localhost:5180
 npm run sms          # shows the newest fake SMS, with your sign-in code
+npm run ussd -- 0712345678   # a button phone in the terminal, for a farmer who has signed up
 ```
 
 ![The home page](docs/screenshots/home.png)
