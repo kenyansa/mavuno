@@ -53,6 +53,7 @@ Portfolio project: provider sandboxes and made-up data only.
 - `npm run sms`: the newest fake SMS. `npm run db:psql`: look inside the database.
 - `npm run ussd -- <phone>`: the USSD menu, for a farmer who has signed up.
 - `npm run staff -- <phone> admin "<name>"`: add a member of staff.
+- `DEMO=on` in `.env`: the demo story at `/demo`, and sample harvests (docs/adr/0009).
 - `npm run docker`, `npm run docker:sms`, `npm run docker:stop`: the whole app in Docker, at http://localhost:8090.
 
 ## Working
