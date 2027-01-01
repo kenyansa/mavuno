@@ -2,7 +2,7 @@
 	admin off
 }
 
-:80 {
+:{$SITE_PORT:80} {
 	encode zstd gzip
 	header {
 		-Server
@@ -12,7 +12,7 @@
 	}
 
 	handle /api/* {
-		reverse_proxy api:4200
+		reverse_proxy {$API_ADDRESS:api:4200}
 	}
 
 	handle {
