@@ -25,14 +25,17 @@ export function Account() {
     ...(isStaff ? [] : [{ name: t('account.place'), value: t('account.placeValue', me.place) }]),
     ...(me.businessName ? [{ name: t('account.business'), value: me.businessName }] : []),
   ];
+  const decides = me.roles.includes('admin') || me.roles.includes('support');
+  const forStaff = decides ? [{ to: '/admin/disputes', text: t('dispute.list') }] : [];
   const menu = me.roles.includes('admin')
     ? [
+        ...forStaff,
         { to: '/admin/suggestions', text: t('admin.suggestions') },
         { to: '/admin/products', text: t('admin.products') },
         { to: '/admin/money', text: t('money.title') },
       ]
     : isStaff
-      ? []
+      ? forStaff
       : [
           ...(me.roles.includes('farmer') ? [
                 { to: '/bookings', text: t('booking.list') },

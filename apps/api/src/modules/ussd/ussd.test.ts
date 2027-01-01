@@ -228,6 +228,29 @@ test('a farmer offers a harvest to a buyer who asks', async () => {
   expect((await buyer.call('GET', `/me/requests/${id}`)).body).toMatchObject({ offers: [{ quantity: 10, pricePerUnitCents: 380_000 }] });
 });
 
+test('a farmer reports that the buyer did not come', async () => {
+  const [farmer, buyer] = [await person('farmer'), await person('buyer')];
+  const harvest = await addHarvest(owner, { ...maize, farmerId: farmer.id });
+  const { body } = await buyer.call('POST', '/me/orders', {
+    wardId: WARDS.nairobi, pickup: { day: day(8), hour: 9 }, lots: [{ listingId: harvest.id, quantity: 10, pricePerUnitCents: 400_000 }],
+  });
+  const { id } = body as { id: string };
+  const phone = farmer.buttons;
+  await phone.dial();
+  await phone.choose('My bookings', 'Maize', 'Accept');
+  await buyer.call('POST', `/me/orders/${id}/pay`);
+  await mpesa.settle();
+  await phone.dial();
+  expect(await phone.choose('Help', 'Report a problem')).toMatch(/^END You can report a problem from/);
+  const lot = ((await buyer.call('GET', `/me/orders/${id}`)).body as Order).lots[0];
+  await owner.query(`UPDATE lots SET pickup_at = now() - interval '3 hours' WHERE id = $1`, [lot?.id]);
+  await phone.dial();
+  await phone.choose('Help', 'Report a problem', '10 x Maize', 'did not come');
+  expect(await phone.type('')).toMatch(/^CON Write a few words first/);
+  expect(await phone.type('I waited until dark')).toMatch(/^END Reported/);
+  expect((await buyer.call('GET', `/me/lots/${lot?.id}/dispute`)).body).toMatchObject({ dispute: { kind: 'no_show', reason: 'I waited until dark', openedBy: 'farmer' } });
+});
+
 test('a list that is too long for one screen goes on with 99', async () => {
   const farmer = await person('farmer');
   for (let count = 0; count < 9; count += 1) await addHarvest(owner, { ...maize, farmerId: farmer.id, quantity: 100 + count });
@@ -300,7 +323,7 @@ test('every sentence fits on one screen, in both languages', () => {
       t.booked('MV-AAAAA', what, '12 Januari, 09:00', name, money), t.collected('MV-AAAAA', 1000),
       withChoice(t.request(what, where, '12 Januari', money), t.requestItems), t.offerPrice(money), t.offerQuantity(1000, 'gunia la kilo 90'),
       withChoice(t.offerReview(what, money), t.offerItems), withChoice(t.listing(what, day, 1000, false), [t.confirmItem, t.withdrawItem]),
-      t.confirmQuantity(1000), withChoice(t.withdrawReview(what), t.withdrawItems), t.confirmDay('12 Januari'), ...Object.values(t.errors),
+      t.confirmQuantity(1000), withChoice(t.withdrawReview(what), t.withdrawItems), t.confirmDay('12 Januari'), withChoice(t.helpTitle, t.helpItems), withChoice(t.whatProblem, Object.values(t.problems)), ...Object.values(t.errors),
       ...Object.values(t).filter((one) => typeof one === 'string'),
     ];
     for (const text of all) expect(text.length, text).toBeLessThanOrEqual(182);

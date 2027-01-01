@@ -6,7 +6,7 @@ import { readConfig } from '../src/config.ts';
 import { deriveKeys } from '../src/lib/crypto.ts';
 import type { Db } from '../src/lib/db.ts';
 import { stepAt, totpCode } from '../src/lib/totp.ts';
-import { addStaff } from '../src/modules/accounts/index.ts';
+import { addStaff, type StaffRole } from '../src/modules/accounts/index.ts';
 import { deliverMessages, type Sms } from '../src/modules/notifications/index.ts';
 
 export const testConfig = readConfig({
@@ -35,6 +35,7 @@ export async function receiveSms(db: Db): Promise<Sms[]> {
   return inbox;
 }
 
+let staffCount = 0;
 let lastPhone = 0;
 /** A made-up number that no other test in the file uses. */
 export const newPhone = () => `+2547000${(lastPhone += 1).toString().padStart(5, '0')}`;
@@ -104,11 +105,13 @@ export const person: RegisterInput = {
   rulesVersion: RULES_VERSION,
 };
 
-/** An admin who has set up their authenticator and signed in. */
-export async function signedInAdmin(app: FastifyInstance, db: Db): Promise<Browser> {
+export const signedInAdmin = (app: FastifyInstance, db: Db): Promise<Browser> => signedInStaff(app, db, 'admin');
+
+/** Someone of our staff who has set up their authenticator and signed in. */
+export async function signedInStaff(app: FastifyInstance, db: Db, role: StaffRole): Promise<Browser> {
   const phone = newPhone();
-  await addStaff(db, { phone, name: 'Amina Mfano', role: 'admin', wardId: 1, language: 'en' });
-  const admin = new Browser(app, db, '10.0.255.1');
+  await addStaff(db, { phone, name: 'Amina Mfano', role, wardId: 1, language: 'en' });
+  const admin = new Browser(app, db, `10.0.255.${(staffCount += 1)}`);
   const { setupUri } = (await admin.signIn(phone)).body as { setupUri: string };
   const secret = fromBase32(new URL(setupUri).searchParams.get('secret') ?? '');
   const { status } = await admin.call('POST', '/auth/authenticator', { code: totpCode(secret, stepAt(Date.now())) });

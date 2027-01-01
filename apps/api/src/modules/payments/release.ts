@@ -62,9 +62,12 @@ interface Return {
   depositCents: number;
   feeCents: number;
   reason: Exclude<RefundRow['reason'], 'late_payment'>;
+  /** When staff decided it, and who was the second person for a large one (rule S4). */
+  requestedBy?: string;
+  approvedBy?: string | null;
 }
 /** Gives a buyer back the deposit of one lot, the fee, or a part of them. */
-export async function payBack(tx: Db, { orderId, lotId, depositCents, feeCents, reason }: Return): Promise<void> {
+export async function payBack(tx: Db, { orderId, lotId, depositCents, feeCents, reason, requestedBy, approvedBy }: Return): Promise<void> {
   const amountCents = depositCents + feeCents;
   if (amountCents === 0) return;
   const payment = await lockBookingPayment(tx, orderId);
@@ -75,7 +78,7 @@ export async function payBack(tx: Db, { orderId, lotId, depositCents, feeCents, 
   if (Number(rows[0]?.cents) + amountCents > payment.amountCents) throw new Error('More to pay back than was paid');
   const [refund] = await tx
     .insert(refunds)
-    .values({ paymentId: payment.id, lotId, reason, phone: payment.phone, amountCents, ourReference: newReference('refund') })
+    .values({ paymentId: payment.id, lotId, reason, requestedBy, approvedBy, phone: payment.phone, amountCents, ourReference: newReference('refund') })
     .returning({ id: refunds.id });
   const refundId = refund?.id ?? '';
   await record(tx, {
@@ -88,7 +91,7 @@ export async function payBack(tx: Db, { orderId, lotId, depositCents, feeCents, 
       { account: 'owed_to_buyers', amountCents: -amountCents, lotId },
     ],
   });
-  await audit(tx, { actorId: null, action: 'refund.queued', entityType: 'refund', entityId: refundId, toStatus: 'queued', reason });
+  await audit(tx, { actorId: requestedBy ?? null, action: 'refund.queued', entityType: 'refund', entityId: refundId, toStatus: 'queued', reason });
 }
 
 /** Tries a failed payout again. The money is still owed, so the ledger does not change until it arrives. */

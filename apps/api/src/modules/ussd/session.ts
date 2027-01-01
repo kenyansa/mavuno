@@ -33,7 +33,13 @@ const steps: Record<string, Step> = {
       { text: t.continueItems[1] ?? '', pick: () => ({ step: MENU, answers: {} }) },
     ],
   }),
-  help: ({ t }) => ({ end: t.help }),
+  help: ({ t }) => ({
+    title: t.helpTitle,
+    choices: [
+      { text: t.helpItems[0] ?? '', pick: () => ({ end: t.help }) },
+      { text: t.helpItems[1] ?? '', pick: () => ({ step: 'report', answers: {} }) },
+    ],
+  }),
   ...listSteps,
   ...bookingSteps,
   ...requestSteps,

@@ -47,6 +47,9 @@ export const ERROR_CODES = [
   'handover_locked',
   'too_late_to_change',
   'pickup_promised',
+  'too_early_to_report',
+  'dispute_changed',
+  'needs_other_person',
   'authenticator_wrong',
   'authenticator_expired',
 ] as const;

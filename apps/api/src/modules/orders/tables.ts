@@ -36,6 +36,8 @@ export const lots = pgTable('lots', {
   handoverCodeHash: bytea('handover_code_hash'),
   handoverAttempts: smallint('handover_attempts').notNull().default(0),
   quantityCollected: integer('quantity_collected'),
+  pickupAskedAt: time('pickup_asked_at'),
+  disputedAt: time('disputed_at'),
   status: text({ enum: LOT_STATUSES }).notNull().default('offered'),
   endedAt: time('ended_at'),
 });

@@ -41,6 +41,13 @@ export interface Messages {
   confirm_harvest: { params: ProductNames & { quantity: number; harvestFrom: string }; secret: null };
   harvest_hidden: { params: ProductNames & { quantity: number; harvestFrom: string }; secret: null };
   harvest_not_confirmed: { params: Sold & { pickupAt: string }; secret: null };
+  how_was_pickup_farmer: { params: Sold; secret: null };
+  how_was_pickup_buyer: { params: Sold; secret: null };
+  /** Empty answerBy: nobody said how the pickup went, and support takes it. */
+  problem_reported: { params: Sold & { answerBy: string | null }; secret: null };
+  /** Empty appealUntil: it is final. */
+  dispute_decided: { params: { reference: string; farmerCents: number; buyerCents: number; appealUntil: string | null }; secret: null };
+  dispute_appealed: { params: { reference: string }; secret: null };
 }
 /** What a buyer asked for. */
 type Asked = ProductNames & { quantity: number; county: string; neededBy: string };
@@ -177,5 +184,31 @@ export const templates: { [Name in Template]: Record<Language, Writer<Name>> } =
   harvest_not_confirmed: {
     en: ({ reference, quantity, nameEn, pickupAt }) => `Mavuno ${reference}: the farmer has not confirmed your ${quantity} x ${nameEn} for ${clockInKenya(pickupAt, 'en')} yet. Ask before you travel. The number is in your order.`,
     sw: ({ reference, quantity, nameSw, pickupAt }) => `Mavuno ${reference}: mkulima bado hajathibitisha ${quantity} x ${nameSw} zako za ${clockInKenya(pickupAt, 'sw')}. Uliza kabla ya kusafiri. Nambari iko kwenye oda yako.`,
+  },
+  how_was_pickup_farmer: {
+    en: ({ reference, quantity, nameEn }) => `Mavuno ${reference}: did the buyer collect ${quantity} x ${nameEn}? Enter the buyer's code to be paid, or report a problem within 48 hours.`,
+    sw: ({ reference, quantity, nameSw }) => `Mavuno ${reference}: je, mnunuzi alichukua ${quantity} x ${nameSw}? Weka nambari yake ulipwe, au ripoti tatizo ndani ya saa 48.`,
+  },
+  how_was_pickup_buyer: {
+    en: ({ reference, quantity, nameEn }) => `Mavuno ${reference}: did you collect ${quantity} x ${nameEn}? Give the farmer your code, or report a problem within 48 hours.`,
+    sw: ({ reference, quantity, nameSw }) => `Mavuno ${reference}: je, ulichukua ${quantity} x ${nameSw}? Mpe mkulima nambari yako, au ripoti tatizo ndani ya saa 48.`,
+  },
+  problem_reported: {
+    en: ({ reference, answerBy }) => answerBy
+      ? `Mavuno ${reference}: a problem was reported. The deposit is on hold. Give your side on Mavuno by ${clockInKenya(answerBy, 'en')}.`
+      : `Mavuno ${reference}: nobody told us how the pickup went. The deposit is on hold, and our support will decide.`,
+    sw: ({ reference, answerBy }) => answerBy
+      ? `Mavuno ${reference}: tatizo limeripotiwa. Amana imezuiwa. Toa maelezo yako kwenye Mavuno kufikia ${clockInKenya(answerBy, 'sw')}.`
+      : `Mavuno ${reference}: hakuna aliyetuambia jinsi uchukuaji ulivyokwenda. Amana imezuiwa, na wahudumu wetu wataamua.`,
+  },
+  dispute_decided: {
+    en: ({ reference, farmerCents, buyerCents, appealUntil }) =>
+      `Mavuno ${reference}: decided. Farmer gets ${formatCents(farmerCents)}, buyer gets back ${formatCents(buyerCents)}. ${appealUntil ? `Not fair? Appeal by ${clockInKenya(appealUntil, 'en')}.` : 'This is final.'}`,
+    sw: ({ reference, farmerCents, buyerCents, appealUntil }) =>
+      `Mavuno ${reference}: uamuzi: mkulima ${formatCents(farmerCents)}, mnunuzi arudishiwe ${formatCents(buyerCents)}. ${appealUntil ? `Hukubali? Kata rufaa kufikia ${clockInKenya(appealUntil, 'sw')}.` : 'Ni wa mwisho.'}`,
+  },
+  dispute_appealed: {
+    en: ({ reference }) => `Mavuno ${reference}: the other side has appealed. Someone else at Mavuno will look at it again. The deposit stays on hold.`,
+    sw: ({ reference }) => `Mavuno ${reference}: upande wa pili umekata rufaa. Mhudumu mwingine wa Mavuno ataangalia upya. Amana bado imezuiwa.`,
   },
 };

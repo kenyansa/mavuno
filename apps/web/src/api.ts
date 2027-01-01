@@ -2,11 +2,13 @@ import {
   adminProductSchema,
   apiErrorSchema,
   bookingSchema,
+  disputeQueueSchema,
   farmSchema,
   harvestMapSchema,
   listingPageSchema,
   meSchema,
   moneyAttentionSchema,
+  myDisputeSchema,
   myListingSchema,
   myRequestSchema,
   nearbyRequestSchema,
@@ -18,12 +20,14 @@ import {
   productSchema,
   searchResultSchema,
   signInResultSchema,
+  staffDisputeSchema,
   suggestionSchema,
   wardPlaceSchema,
   type AcceptOffers,
   type AddUnit,
   type AddVariety,
   type ConfirmHarvest,
+  type DecideDispute,
   type Decision,
   type EditProduct,
   type ErrorCode,
@@ -36,6 +40,7 @@ import {
   type Pickup,
   type PlaceOrder,
   type RegisterInput,
+  type ReportProblem,
   type SaveFarm,
   type SaveListing,
   type SaveRequest,
@@ -78,6 +83,13 @@ async function call<Schema extends z.ZodType>(schema: Schema, method: string, ur
   throw failure.success ? new ApiFailure(failure.data.error.code, failure.data.error.fields) : new ApiFailure('server_error');
 }
 
+const sendPhoto = (url: string, photo: Blob) =>
+  call(z.object({ id: z.string() }), 'POST', url, photo).catch((error: unknown) => {
+    // Too large, or of a type we do not take: for the sender it is all "try another photo".
+    if (error instanceof ApiFailure && error.code === 'invalid_input') throw new ApiFailure('photo_unreadable');
+    throw error;
+  });
+
 export const api = {
   sendCode: (phone: string, language: Language) => call(z.null(), 'POST', '/auth/codes', { phone, language }),
   signIn: (phone: string, code: string) => call(signInResultSchema, 'POST', '/auth/sign-in', { phone, code }),
@@ -97,12 +109,7 @@ export const api = {
   publishListing: (id: string) => call(z.null(), 'POST', `/me/listings/${id}/publish`, { declared: true }),
   confirmHarvest: (id: string, input: ConfirmHarvest) => call(z.null(), 'POST', `/me/listings/${id}/confirm`, input),
   withdrawListing: (id: string) => call(z.null(), 'POST', `/me/listings/${id}/withdraw`),
-  addPhoto: (listingId: string, photo: Blob) =>
-    call(z.object({ id: z.string() }), 'POST', `/me/listings/${listingId}/photos`, photo).catch((error: unknown) => {
-      // Too large, or of a type we do not take: for the farmer it is all "try another photo".
-      if (error instanceof ApiFailure && error.code === 'invalid_input') throw new ApiFailure('photo_unreadable');
-      throw error;
-    }),
+  addPhoto: (listingId: string, photo: Blob) => sendPhoto(`/me/listings/${listingId}/photos`, photo),
   removePhoto: (listingId: string, id: string) => call(z.null(), 'DELETE', `/me/listings/${listingId}/photos/${id}`),
   placeOrder: (input: PlaceOrder) => call(z.object({ id: z.string() }), 'POST', '/me/orders', input),
   payOrder: (id: string) => call(z.null(), 'POST', `/me/orders/${id}/pay`),
@@ -114,6 +121,13 @@ export const api = {
   cancelBooking: (id: string, reason: FarmerReason) => call(z.null(), 'POST', `/me/bookings/${id}/cancel`, { reason }),
   retryTransfer: (kind: 'payout' | 'refund', id: string) => call(z.null(), 'POST', `/admin/${kind}s/${id}/retry`),
   unlockLot: (id: string) => call(z.null(), 'POST', `/admin/lots/${id}/unlock`),
+  reportProblem: (lotId: string, input: ReportProblem) => call(z.null(), 'POST', `/me/lots/${lotId}/dispute`, input),
+  answerProblem: (lotId: string, answer: string) => call(z.null(), 'POST', `/me/lots/${lotId}/dispute/answer`, { answer }),
+  appealProblem: (lotId: string, reason: string) => call(z.null(), 'POST', `/me/lots/${lotId}/dispute/appeal`, { reason }),
+  acceptDecision: (lotId: string) => call(z.null(), 'POST', `/me/lots/${lotId}/dispute/accept`),
+  addProblemPhoto: (lotId: string, photo: Blob) => sendPhoto(`/me/lots/${lotId}/dispute/photos`, photo),
+  decideDispute: (id: string, input: DecideDispute) => call(z.null(), 'POST', `/admin/disputes/${id}/decision`, input),
+  checkDecision: (id: string, approve: boolean) => call(z.null(), 'POST', `/admin/disputes/${id}/check`, { approve }),
   postRequest: (input: SaveRequest) => call(z.object({ id: z.string() }), 'POST', '/me/requests', input),
   withdrawRequest: (id: string) => call(z.null(), 'POST', `/me/requests/${id}/withdraw`),
   acceptOffers: (id: string, input: AcceptOffers) => call(z.object({ id: z.string() }), 'POST', `/me/requests/${id}/accept`, input),
@@ -212,6 +226,12 @@ export const earningsQuery = queryOptions({
   queryFn: () => call(z.array(payoutSchema), 'GET', '/me/earnings'),
   ...WATCHED,
 });
+export const myDisputeQuery = (lotId: string) =>
+  queryOptions({ queryKey: ['dispute', lotId], queryFn: () => call(myDisputeSchema, 'GET', `/me/lots/${lotId}/dispute`), staleTime: 0 });
+export const disputesQuery = queryOptions({ queryKey: ['admin', 'disputes'], queryFn: () => call(disputeQueueSchema, 'GET', '/admin/disputes'), staleTime: 0 });
+export const staffDisputeQuery = (id: string) =>
+  queryOptions({ queryKey: [...disputesQuery.queryKey, id], queryFn: () => call(staffDisputeSchema, 'GET', `/admin/disputes/${id}`), staleTime: 0 });
+
 export const moneyQuery = queryOptions({
   queryKey: ['admin', 'money'],
   queryFn: () => call(moneyAttentionSchema, 'GET', '/admin/money'),
